@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="ja" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>マインスイーパー（Minesweeper）</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* タップハイライト無効化とテキスト選択防止 */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            box-sizing: border-box;
+        }
+
+        body {
+            touch-action: manipulation;
+        }
+
+        /* 盤面コンテナ：上級などの広い盤面でもスマホでスムーズに横スクロール可能にする */
+        .board-scroll {
+            overflow-x: auto;
+            overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+            max-width: 100%;
+        }
+
+        .mine-grid {
+            display: grid;
+            gap: 2px;
+            padding: 6px;
+            margin: 0 auto;
+            width: max-content;
+            border-radius: 12px;
+        }
+
+        /* マスの基本スタイル（タップしやすい最小サイズを確保） */
+        .mine-cell {
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: transform 0.08s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+            position: relative;
+        }
+
+        @media (min-width: 640px) {
+            .mine-cell {
+                width: 36px;
+                height: 36px;
+                font-size: 1.05rem;
+            }
+        }
+
+        /* 未開封マス：立体感のあるシャドウと枠線 */
+        .cell-hidden {
+            background: linear-gradient(145deg, #e2e8f0, #cbd5e1);
+            border: 1px solid #cbd5e1;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 #94a3b8;
+        }
+        .cell-hidden:active {
+            transform: translateY(1px);
+            box-shadow: 0 1px 0 #94a3b8;
+        }
+        .cell-hidden:hover {
+            background: linear-gradient(145deg, #eef2f6, #d8e0ea);
+        }
+
+        .dark .cell-hidden {
+            background: linear-gradient(145deg, #334155, #1e293b);
+            border: 1px solid #475569;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 #0f172a;
+        }
+        .dark .cell-hidden:hover {
+            background: linear-gradient(145deg, #3f4f66, #283548);
+        }
+        .dark .cell-hidden:active {
+            transform: translateY(1px);
+            box-shadow: 0 1px 0 #0f172a;
+        }
+
+        /* 開封済みマス：フラットで凹んだ見た目 */
+        .cell-revealed {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+        }
+        .dark .cell-revealed {
+            background-color: #0f172a;
+            border: 1px solid #1e293b;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+        }
+
+        /* 踏んだ地雷・誤った旗 */
+        .cell-exploded {
+            background-color: #ef4444 !important;
+            border-color: #dc2626 !important;
+            color: #ffffff !important;
+        }
+        .cell-wrong-flag {
+            background-color: #fee2e2 !important;
+            border-color: #fca5a5 !important;
+        }
+        .dark .cell-wrong-flag {
+            background-color: #450a0a !important;
+            border-color: #7f1d1d !important;
+        }
+
+        /* クラシック配色（1〜8） */
+        .num-1 { color: #2563eb; } /* 青 */
+        .num-2 { color: #16a34a; } /* 緑 */
+        .num-3 { color: #dc2626; } /* 赤 */
+        .num-4 { color: #1e3a8a; } /* 紺 */
+        .num-5 { color: #881337; } /* 臙脂 */
+        .num-6 { color: #0d9488; } /* 青緑 */
+        .num-7 { color: #0f172a; } /* 黒 */
+        .num-8 { color: #64748b; } /* 灰 */
+
+        .dark .num-1 { color: #60a5fa; }
+        .dark .num-2 { color: #4ade80; }
+        .dark .num-3 { color: #f87171; }
+        .dark .num-4 { color: #818cf8; }
+        .dark .num-5 { color: #fb7185; }
+        .dark .num-6 { color: #2dd4bf; }
+        .dark .num-7 { color: #f8fafc; } /* ダークモード時は白 */
+        .dark .num-8 { color: #94a3b8; }
+
+        /* モーダルアニメーション */
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.94); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-enter {
+            animation: modalPop 0.18s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col items-center py-3 px-2 sm:px-4 transition-colors duration-200">
+
+    <!-- メインコンテナ -->
+    <div class="w-full max-w-4xl flex flex-col gap-3 flex-1 items-center">
+
+        <!-- ヘッダー -->
+        <header class="w-full max-w-md flex items-center justify-between px-1">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
+                マインスイーパー
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">Classic</span>
+            </h1>
+
+            <div class="flex items-center gap-1.5">
+                <!-- リセットボタン -->
+                <button id="btn-reset-top" type="button" title="リセット"
+                    class="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm active:scale-95 transition-all">
+                    <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>リセット</span>
+                </button>
+
+                <!-- ダークモード切替 -->
+                <button id="theme-toggle" type="button" aria-label="ダークモード切替"
+                    class="p-2 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-sm">
+                    <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                    </svg>
+                    <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 難易度選択バー -->
+        <div class="w-full max-w-md flex items-center gap-1 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+            <button data-diff="easy" type="button" class="diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all">初級</button>
+            <button data-diff="medium" type="button" class="diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all">中級</button>
+            <button data-diff="hard" type="button" class="diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all">上級</button>
+            <button data-diff="custom" type="button" class="diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all">カスタム</button>
+        </div>
+
+        <!-- ステータスバー：残り地雷・タイム・ベストタイム -->
+        <div class="w-full max-w-md grid grid-cols-3 gap-2">
+            <div class="flex flex-col items-center justify-center py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">残り地雷</span>
+                <span id="mines-left" class="text-lg font-bold font-mono text-rose-600 dark:text-rose-400 leading-tight">10</span>
+            </div>
+
+            <div class="flex flex-col items-center justify-center py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">タイム</span>
+                <span id="timer-display" class="text-lg font-bold font-mono text-slate-800 dark:text-slate-100 leading-tight">000</span>
+            </div>
+
+            <div class="flex flex-col items-center justify-center py-2 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">ベストタイム</span>
+                <span id="best-time-display" class="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 leading-tight">--</span>
+            </div>
+        </div>
+
+        <!-- モバイル向けモード切替（開く / 旗） -->
+        <div class="w-full max-w-md flex items-center justify-center gap-2">
+            <div class="flex w-full bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <button id="mode-reveal" type="button" class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all">
+                    <span>🔍</span>
+                    <span>開く</span>
+                </button>
+                <button id="mode-flag" type="button" class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all">
+                    <span>🚩</span>
+                    <span>旗</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ゲーム盤面（上級など幅が広い場合は横スクロール対応） -->
+        <div class="w-full flex flex-col items-center">
+            <div class="board-scroll w-full flex justify-start sm:justify-center">
+                <div id="board" class="mine-grid bg-slate-200/80 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 shadow-md"></div>
+            </div>
+            <p class="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-500 px-2">
+                操作: タップで開く（長押し／右クリック／旗モードで旗） ・ 数字タップで周囲を一括オープン
+            </p>
+        </div>
+
+        <!-- トースト通知 -->
+        <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 text-xs font-semibold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"></div>
+    </div>
+
+    <!-- カスタム設定モーダル -->
+    <div id="custom-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="modal-enter w-full max-w-xs bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">カスタム設定</h2>
+                <button id="close-custom-btn" type="button" aria-label="閉じる" class="p-1 rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="flex flex-col gap-3 text-sm">
+                <label class="flex items-center justify-between">
+                    <span class="text-slate-600 dark:text-slate-300 font-medium">縦のマス数 (5〜30)</span>
+                    <input id="custom-rows" type="number" min="5" max="30" value="12"
+                        class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </label>
+
+                <label class="flex items-center justify-between">
+                    <span class="text-slate-600 dark:text-slate-300 font-medium">横のマス数 (5〜30)</span>
+                    <input id="custom-cols" type="number" min="5" max="30" value="12"
+                        class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </label>
+
+                <label class="flex items-center justify-between">
+                    <span class="text-slate-600 dark:text-slate-300 font-medium">地雷の数</span>
+                    <input id="custom-mines" type="number" min="1" max="500" value="20"
+                        class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </label>
+                <p id="custom-hint" class="text-[11px] text-slate-400 dark:text-slate-500">※ 初手安全を確保するため、地雷数は「マス数 − 9」以下で設定します。</p>
+            </div>
+
+            <button id="apply-custom-btn" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md active:scale-95 transition-all">
+                この設定で始める
+            </button>
+        </div>
+    </div>
+
+    <!-- クリア / ゲームオーバー モーダル -->
+    <div id="result-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="modal-enter w-full max-w-xs bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center flex flex-col items-center gap-4">
+            <div id="result-icon" class="w-16 h-16 rounded-full flex items-center justify-center text-3xl bg-emerald-100 dark:bg-emerald-900/40">🎉</div>
+            <div>
+                <h2 id="result-title" class="text-xl font-bold text-slate-800 dark:text-slate-100">クリア！</h2>
+                <p id="result-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-1">すべての地雷を避けてクリアしました</p>
+            </div>
+
+            <div class="w-full grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
+                <div class="flex flex-col">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400">タイム</span>
+                    <span id="result-time" class="text-base font-bold font-mono">0秒</span>
+                </div>
+                <div class="flex flex-col border-l border-slate-200 dark:border-slate-700">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400">ベストタイム</span>
+                    <span id="result-best" class="text-base font-bold font-mono text-indigo-600 dark:text-indigo-400">--</span>
+                </div>
+            </div>
+
+            <div class="w-full flex gap-2">
+                <button id="result-close-btn" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm transition-all">
+                    盤面を見る
+                </button>
+                <button id="result-retry-btn" type="button" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md active:scale-95 transition-all">
+                    もう一度
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            'use strict';
+
+            // --- 難易度プリセット ---
+            const PRESETS = {
+                easy: { label: '初級', rows: 9, cols: 9, mines: 10 },
+                medium: { label: '中級', rows: 16, cols: 16, mines: 40 },
+                hard: { label: '上級', rows: 16, cols: 30, mines: 99 } // スマホ横スクロール対応の30x16
+            };
+
+            const STORAGE_KEYS = {
+                theme: 'minesweeper-theme-v1',
+                bestTimes: 'minesweeper-best-times-v1'
+            };
+
+            // --- ゲーム状態 ---
+            const state = {
+                difficulty: 'easy',
+                rows: 9,
+                cols: 9,
+                mines: 10,
+                grid: [],           // 各マス: { r, c, isMine, isRevealed, isFlagged, adj, isExploded, isWrongFlag }
+                firstClick: true,
+                gameOver: false,
+                won: false,
+                mode: 'reveal',     // 'reveal' | 'flag'
+                flagsPlaced: 0,
+                revealedCount: 0,
+                seconds: 0,
+                timerId: null
+            };
+
+            let dom = {};
+            let cellElements = [];  // 2次元配列でDOMをキャッシュ
+
+            // --- ストレージ安全操作 ---
+            function loadBestTimes() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEYS.bestTimes);
+                    if (!raw) return {};
+                    const parsed = JSON.parse(raw);
+                    return (parsed && typeof parsed === 'object') ? parsed : {};
+                } catch (e) {
+                    return {};
+                }
+            }
+
+            function saveBestTime(diffKey, seconds) {
+                if (!PRESETS[diffKey]) return false;
+                try {
+                    const bests = loadBestTimes();
+                    const prev = bests[diffKey];
+                    if (typeof prev !== 'number' || seconds < prev) {
+                        bests[diffKey] = seconds;
+                        localStorage.setItem(STORAGE_KEYS.bestTimes, JSON.stringify(bests));
+                        return true;
+                    }
+                } catch (e) {}
+                return false;
+            }
+
+            function updateBestTimeDisplay() {
+                if (!PRESETS[state.difficulty]) {
+                    dom.bestTimeDisplay.textContent = '--';
+                    return;
+                }
+                const bests = loadBestTimes();
+                const val = bests[state.difficulty];
+                dom.bestTimeDisplay.textContent = typeof val === 'number' ? formatTimer(val) : '--';
+            }
+
+            function initTheme() {
+                try {
+                    const saved = localStorage.getItem(STORAGE_KEYS.theme);
+                    if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                        document.documentElement.classList.add('dark');
+                    } else {
+                        document.documentElement.classList.remove('dark');
+                    }
+                } catch (e) {}
+            }
+
+            // --- ユーティリティ ---
+            function formatTimer(sec) {
+                return String(Math.min(999, sec)).padStart(3, '0');
+            }
+
+            let toastTimer = null;
+            function showToast(msg) {
+                dom.toast.textContent = msg;
+                dom.toast.classList.remove('opacity-0');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    dom.toast.classList.add('opacity-0');
+                }, 1800);
+            }
+
+            function getNeighbors(r, c) {
+                const list = [];
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (dr === 0 && dc === 0) continue;
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < state.rows && nc >= 0 && nc < state.cols) {
+                            list.push([nr, nc]);
+                        }
+                    }
+                }
+                return list;
+            }
+
+            // --- タイマー ---
+            function startTimer() {
+                stopTimer();
+                state.timerId = setInterval(() => {
+                    if (!state.gameOver && !state.won && !state.firstClick) {
+                        state.seconds++;
+                        dom.timerDisplay.textContent = formatTimer(state.seconds);
+                    }
+                }, 1000);
+            }
+
+            function stopTimer() {
+                if (state.timerId) {
+                    clearInterval(state.timerId);
+                    state.timerId = null;
+                }
+            }
+
+            // --- ゲーム初期化 ---
+            function initGame(diffKey = state.difficulty, customRows, customCols, customMines) {
+                stopTimer();
+                state.difficulty = diffKey;
+
+                if (PRESETS[diffKey]) {
+                    state.rows = PRESETS[diffKey].rows;
+                    state.cols = PRESETS[diffKey].cols;
+                    state.mines = PRESETS[diffKey].mines;
+                } else {
+                    state.rows = customRows;
+                    state.cols = customCols;
+                    state.mines = customMines;
+                }
+
+                state.firstClick = true;
+                state.gameOver = false;
+                state.won = false;
+                state.flagsPlaced = 0;
+                state.revealedCount = 0;
+                state.seconds = 0;
+
+                dom.timerDisplay.textContent = '000';
+                updateMinesLeft();
+                updateDifficultyUI();
+                updateBestTimeDisplay();
+                dom.resultModal.classList.add('hidden');
+
+                // 空の盤面データ作成
+                state.grid = Array.from({ length: state.rows }, (_, r) =>
+                    Array.from({ length: state.cols }, (_, c) => ({
+                        r,
+                        c,
+                        isMine: false,
+                        isRevealed: false,
+                        isFlagged: false,
+                        adj: 0,
+                        isExploded: false,
+                        isWrongFlag: false
+                    }))
+                );
+
+                buildBoardDOM();
+            }
+
+            // --- 初手安全を保証して地雷を配置 ---
+            function placeMines(safeR, safeC) {
+                const forbidden = new Set([`${safeR},${safeC}`]);
+                getNeighbors(safeR, safeC).forEach(([nr, nc]) => forbidden.add(`${nr},${nc}`));
+
+                const candidates = [];
+                for (let r = 0; r < state.rows; r++) {
+                    for (let c = 0; c < state.cols; c++) {
+                        if (!forbidden.has(`${r},${c}`)) {
+                            candidates.push([r, c]);
+                        }
+                    }
+                }
+
+                // シャッフルして必要数だけ配置
+                for (let i = candidates.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+                }
+
+                const mineCount = Math.min(state.mines, candidates.length);
+                for (let i = 0; i < mineCount; i++) {
+                    const [mr, mc] = candidates[i];
+                    state.grid[mr][mc].isMine = true;
+                }
+
+                // 周囲の地雷数を計算
+                for (let r = 0; r < state.rows; r++) {
+                    for (let c = 0; c < state.cols; c++) {
+                        if (state.grid[r][c].isMine) continue;
+                        let count = 0;
+                        getNeighbors(r, c).forEach(([nr, nc]) => {
+                            if (state.grid[nr][nc].isMine) count++;
+                        });
+                        state.grid[r][c].adj = count;
+                    }
+                }
+            }
+
+            // --- 盤面DOM構築 ---
+            function buildBoardDOM() {
+                dom.board.innerHTML = '';
+                dom.board.style.gridTemplateColumns = `repeat(${state.cols}, auto)`;
+                cellElements = Array.from({ length: state.rows }, () => Array(state.cols));
+
+                for (let r = 0; r < state.rows; r++) {
+                    for (let c = 0; c < state.cols; c++) {
+                        const el = document.createElement('div');
+                        el.className = 'mine-cell cell-hidden';
+                        el.dataset.r = String(r);
+                        el.dataset.c = String(c);
+
+                        // 長押し判定用タイマー
+                        let pressTimer = null;
+                        let longPressed = false;
+
+                        el.addEventListener('pointerdown', (e) => {
+                            if (e.button === 2) return; // 右クリックはcontextmenuで処理
+                            longPressed = false;
+                            pressTimer = setTimeout(() => {
+                                longPressed = true;
+                                handleFlagToggle(r, c);
+                                if (navigator.vibrate) navigator.vibrate(20);
+                            }, 380);
+                        });
+
+                        const clearPress = () => {
+                            if (pressTimer) {
+                                clearTimeout(pressTimer);
+                                pressTimer = null;
+                            }
+                        };
+
+                        el.addEventListener('pointerup', clearPress);
+                        el.addEventListener('pointerleave', clearPress);
+                        el.addEventListener('pointercancel', clearPress);
+
+                        el.addEventListener('click', (e) => {
+                            if (longPressed) {
+                                longPressed = false;
+                                return;
+                            }
+                            handleCellAction(r, c);
+                        });
+
+                        el.addEventListener('contextmenu', (e) => {
+                            e.preventDefault();
+                            handleFlagToggle(r, c);
+                        });
+
+                        dom.board.appendChild(el);
+                        cellElements[r][c] = el;
+                    }
+                }
+            }
+
+            // --- マスの見た目更新 ---
+            function renderCell(r, c) {
+                const cell = state.grid[r][c];
+                const el = cellElements[r][c];
+                if (!el) return;
+
+                if (cell.isRevealed) {
+                    let cls = 'mine-cell cell-revealed';
+                    if (cell.isExploded) {
+                        cls += ' cell-exploded';
+                        el.className = cls;
+                        el.textContent = '💥';
+                    } else if (cell.isMine) {
+                        el.className = cls;
+                        el.textContent = '💣';
+                    } else if (cell.adj > 0) {
+                        cls += ` num-${cell.adj}`;
+                        el.className = cls;
+                        el.textContent = String(cell.adj);
+                    } else {
+                        el.className = cls;
+                        el.textContent = '';
+                    }
+                } else {
+                    if (cell.isWrongFlag) {
+                        el.className = 'mine-cell cell-wrong-flag';
+                        el.textContent = '❌';
+                    } else if (cell.isFlagged) {
+                        el.className = 'mine-cell cell-hidden';
+                        el.textContent = '🚩';
+                    } else {
+                        el.className = 'mine-cell cell-hidden';
+                        el.textContent = '';
+                    }
+                }
+            }
+
+            function updateMinesLeft() {
+                dom.minesLeft.textContent = String(state.mines - state.flagsPlaced);
+            }
+
+            function updateDifficultyUI() {
+                document.querySelectorAll('.diff-btn').forEach(btn => {
+                    const active = btn.dataset.diff === state.difficulty;
+                    btn.className = active
+                        ? 'diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300 shadow-sm'
+                        : 'diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800';
+                });
+            }
+
+            function updateModeUI() {
+                if (state.mode === 'reveal') {
+                    dom.modeReveal.className = 'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-indigo-600 text-white shadow-sm';
+                    dom.modeFlag.className = 'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+                } else {
+                    dom.modeReveal.className = 'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+                    dom.modeFlag.className = 'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-rose-600 text-white shadow-sm';
+                }
+            }
+
+            // --- アクション処理 ---
+            function handleCellAction(r, c) {
+                if (state.gameOver || state.won) return;
+                const cell = state.grid[r][c];
+
+                // 開封済みの数字マスをタップした場合はコードオープン（周囲一括オープン）
+                if (cell.isRevealed) {
+                    if (cell.adj > 0) {
+                        handleChordReveal(r, c);
+                    }
+                    return;
+                }
+
+                if (state.mode === 'flag') {
+                    handleFlagToggle(r, c);
+                } else {
+                    revealCell(r, c);
+                }
+            }
+
+            function handleFlagToggle(r, c) {
+                if (state.gameOver || state.won) return;
+                const cell = state.grid[r][c];
+                if (cell.isRevealed) return;
+
+                cell.isFlagged = !cell.isFlagged;
+                state.flagsPlaced += cell.isFlagged ? 1 : -1;
+                updateMinesLeft();
+                renderCell(r, c);
+            }
+
+            function handleChordReveal(r, c) {
+                const cell = state.grid[r][c];
+                const neighbors = getNeighbors(r, c);
+                let flagCount = 0;
+                neighbors.forEach(([nr, nc]) => {
+                    if (state.grid[nr][nc].isFlagged) flagCount++;
+                });
+
+                if (flagCount === cell.adj) {
+                    neighbors.forEach(([nr, nc]) => {
+                        const nCell = state.grid[nr][nc];
+                        if (!nCell.isRevealed && !nCell.isFlagged) {
+                            revealCell(nr, nc);
+                        }
+                    });
+                }
+            }
+
+            function revealCell(r, c) {
+                if (state.gameOver || state.won) return;
+                const cell = state.grid[r][c];
+                if (cell.isRevealed || cell.isFlagged) return;
+
+                // 初手クリック時に地雷を配置＆タイマー開始
+                if (state.firstClick) {
+                    state.firstClick = false;
+                    placeMines(r, c);
+                    startTimer();
+                }
+
+                // 地雷を踏んだ場合
+                if (cell.isMine) {
+                    cell.isExploded = true;
+                    cell.isRevealed = true;
+                    triggerGameOver();
+                    return;
+                }
+
+                // フラッドフィル（BFS）で0マスをまとめて開く
+                const queue = [[r, c]];
+                while (queue.length > 0) {
+                    const [cr, cc] = queue.shift();
+                    const cur = state.grid[cr][cc];
+                    if (cur.isRevealed || cur.isFlagged) continue;
+
+                    cur.isRevealed = true;
+                    state.revealedCount++;
+                    renderCell(cr, cc);
+
+                    if (cur.adj === 0) {
+                        getNeighbors(cr, cc).forEach(([nr, nc]) => {
+                            const nCell = state.grid[nr][nc];
+                            if (!nCell.isRevealed && !nCell.isFlagged && !nCell.isMine) {
+                                queue.push([nr, nc]);
+                            }
+                        });
+                    }
+                }
+
+                checkWin();
+            }
+
+            function triggerGameOver() {
+                state.gameOver = true;
+                stopTimer();
+
+                // すべての地雷と誤った旗を表示
+                for (let r = 0; r < state.rows; r++) {
+                    for (let c = 0; c < state.cols; c++) {
+                        const cell = state.grid[r][c];
+                        if (cell.isMine && !cell.isFlagged) {
+                            cell.isRevealed = true;
+                        } else if (!cell.isMine && cell.isFlagged) {
+                            cell.isWrongFlag = true;
+                        }
+                        renderCell(r, c);
+                    }
+                }
+
+                showResultModal(false, false);
+            }
+
+            function checkWin() {
+                const safeTotal = state.rows * state.cols - state.mines;
+                if (state.revealedCount >= safeTotal) {
+                    state.won = true;
+                    stopTimer();
+
+                    // 残りの地雷に自動で旗を立てる
+                    for (let r = 0; r < state.rows; r++) {
+                        for (let c = 0; c < state.cols; c++) {
+                            const cell = state.grid[r][c];
+                            if (cell.isMine && !cell.isFlagged) {
+                                cell.isFlagged = true;
+                                state.flagsPlaced++;
+                                renderCell(r, c);
+                            }
+                        }
+                    }
+                    updateMinesLeft();
+
+                    const isNewBest = saveBestTime(state.difficulty, state.seconds);
+                    updateBestTimeDisplay();
+                    showResultModal(true, isNewBest);
+                }
+            }
+
+            function showResultModal(isWin, isNewBest) {
+                const icon = document.getElementById('result-icon');
+                const title = document.getElementById('result-title');
+                const subtitle = document.getElementById('result-subtitle');
+                const timeEl = document.getElementById('result-time');
+                const bestEl = document.getElementById('result-best');
+
+                if (isWin) {
+                    icon.textContent = '🎉';
+                    icon.className = 'w-16 h-16 rounded-full flex items-center justify-center text-3xl bg-emerald-100 dark:bg-emerald-900/40';
+                    title.textContent = isNewBest ? '自己ベスト更新！' : 'クリアおめでとう！';
+                    subtitle.textContent = 'すべての地雷を避けてクリアしました';
+                } else {
+                    icon.textContent = '💥';
+                    icon.className = 'w-16 h-16 rounded-full flex items-center justify-center text-3xl bg-rose-100 dark:bg-rose-900/40';
+                    title.textContent = 'ゲームオーバー';
+                    subtitle.textContent = '地雷を踏んでしまいました';
+                }
+
+                timeEl.textContent = `${state.seconds}秒`;
+                const bests = loadBestTimes();
+                const bestVal = bests[state.difficulty];
+                bestEl.textContent = (PRESETS[state.difficulty] && typeof bestVal === 'number') ? `${bestVal}秒` : '--';
+
+                setTimeout(() => {
+                    dom.resultModal.classList.remove('hidden');
+                }, isWin ? 200 : 400);
+            }
+
+            // --- イベント登録 ---
+            function bindEvents() {
+                document.querySelectorAll('.diff-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const diff = btn.dataset.diff;
+                        if (diff === 'custom') {
+                            dom.customRows.value = String(state.rows);
+                            dom.customCols.value = String(state.cols);
+                            dom.customMines.value = String(Math.min(state.mines, Math.max(1, state.rows * state.cols - 9)));
+                            dom.customModal.classList.remove('hidden');
+                        } else {
+                            initGame(diff);
+                        }
+                    });
+                });
+
+                dom.resetTopBtn.addEventListener('click', () => {
+                    initGame(state.difficulty, state.rows, state.cols, state.mines);
+                });
+
+                dom.modeReveal.addEventListener('click', () => {
+                    state.mode = 'reveal';
+                    updateModeUI();
+                });
+
+                dom.modeFlag.addEventListener('click', () => {
+                    state.mode = 'flag';
+                    updateModeUI();
+                });
+
+                dom.themeToggle.addEventListener('click', () => {
+                    document.documentElement.classList.toggle('dark');
+                    try {
+                        localStorage.setItem(
+                            STORAGE_KEYS.theme,
+                            document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+                        );
+                    } catch (e) {}
+                });
+
+                // カスタムモーダル
+                dom.closeCustomBtn.addEventListener('click', () => dom.customModal.classList.add('hidden'));
+                dom.customModal.addEventListener('click', (e) => {
+                    if (e.target === dom.customModal) dom.customModal.classList.add('hidden');
+                });
+
+                dom.applyCustomBtn.addEventListener('click', () => {
+                    let r = parseInt(dom.customRows.value, 10) || 12;
+                    let c = parseInt(dom.customCols.value, 10) || 12;
+                    let m = parseInt(dom.customMines.value, 10) || 20;
+
+                    r = Math.max(5, Math.min(30, r));
+                    c = Math.max(5, Math.min(30, c));
+                    const maxMines = Math.max(1, r * c - 9);
+                    if (m > maxMines) {
+                        m = maxMines;
+                        showToast(`地雷数を上限の ${maxMines} 個に調整しました`);
+                    }
+                    m = Math.max(1, m);
+
+                    dom.customModal.classList.add('hidden');
+                    initGame('custom', r, c, m);
+                });
+
+                // 結果モーダル
+                dom.resultCloseBtn.addEventListener('click', () => dom.resultModal.classList.add('hidden'));
+                dom.resultRetryBtn.addEventListener('click', () => {
+                    initGame(state.difficulty, state.rows, state.cols, state.mines);
+                });
+            }
+
+            // --- 初期化エントリポイント ---
+            function initApp() {
+                dom = {
+                    board: document.getElementById('board'),
+                    minesLeft: document.getElementById('mines-left'),
+                    timerDisplay: document.getElementById('timer-display'),
+                    bestTimeDisplay: document.getElementById('best-time-display'),
+                    modeReveal: document.getElementById('mode-reveal'),
+                    modeFlag: document.getElementById('mode-flag'),
+                    resetTopBtn: document.getElementById('btn-reset-top'),
+                    themeToggle: document.getElementById('theme-toggle'),
+                    toast: document.getElementById('toast'),
+                    customModal: document.getElementById('custom-modal'),
+                    closeCustomBtn: document.getElementById('close-custom-btn'),
+                    applyCustomBtn: document.getElementById('apply-custom-btn'),
+                    customRows: document.getElementById('custom-rows'),
+                    customCols: document.getElementById('custom-cols'),
+                    customMines: document.getElementById('custom-mines'),
+                    resultModal: document.getElementById('result-modal'),
+                    resultCloseBtn: document.getElementById('result-close-btn'),
+                    resultRetryBtn: document.getElementById('result-retry-btn')
+                };
+
+                initTheme();
+                updateModeUI();
+                bindEvents();
+                initGame('easy');
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initApp);
+            } else {
+                initApp();
+            }
+        })();
+    </script>
+</body>
+</html>
