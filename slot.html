@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DEBT SLOT - 借金返済インフレスロット</title>
+    <style>
+        /* =========================================================
+         * 基本リセット & テーマ変数（ダークネオン / サイバーパンク）
+         * ========================================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        :root {
+            --bg-void: #05030e;
+            --bg-panel: rgba(16, 11, 38, 0.9);
+            --bg-card: rgba(24, 17, 54, 0.95);
+            --border-neon: rgba(168, 85, 247, 0.45);
+            --cyan: #22d3ee;
+            --pink: #f43f5e;
+            --magenta: #e879f9;
+            --gold: #facc15;
+            --emerald: #34d399;
+            --amber: #f59e0b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        html, body {
+            width: 100%;
+            min-height: 100%;
+            background-color: var(--bg-void);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "BIZ UDPGothic", Meiryo, sans-serif;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        body {
+            background-image:
+                radial-gradient(circle at 12% 10%, rgba(232, 121, 249, 0.16) 0%, transparent 40%),
+                radial-gradient(circle at 88% 15%, rgba(34, 211, 238, 0.14) 0%, transparent 42%),
+                radial-gradient(circle at 50% 92%, rgba(250, 204, 21, 0.10) 0%, transparent 45%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 820px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* =========================================================
+         * ヘッダー & 借金進捗バー
+         * ========================================================= */
+        .top-panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-neon);
+            border-radius: 16px;
+            padding: 10px 12px;
+            box-shadow: 0 0 24px rgba(168, 85, 247, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-title {
+            font-size: clamp(1.15rem, 3.8vw, 1.55rem);
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            background: linear-gradient(90deg, #f43f5e, #facc15, #22d3ee);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .stage-badge {
+            font-size: 0.7rem;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(244, 63, 94, 0.18);
+            border: 1px solid rgba(244, 63, 94, 0.55);
+            color: #fda4af;
+            letter-spacing: 0.04em;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .chip-btn {
+            background: rgba(30, 22, 64, 0.9);
+            color: var(--text-main);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            border-radius: 10px;
+            padding: 5px 10px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: transform 0.1s ease, border-color 0.2s ease, background 0.2s ease;
+        }
+        .chip-btn:active { transform: scale(0.95); }
+        .chip-btn.on-emerald { border-color: var(--emerald); color: var(--emerald); box-shadow: 0 0 10px rgba(52, 211, 153, 0.22); }
+        .chip-btn.on-gold { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 10px rgba(250, 204, 21, 0.22); }
+
+        /* 数値グリッド */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+        @media (max-width: 520px) {
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        .stat-box {
+            background: rgba(5, 3, 14, 0.75);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 12px;
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .stat-label {
+            font-size: 0.62rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+        }
+        .stat-value {
+            font-size: clamp(0.95rem, 3.2vw, 1.2rem);
+            font-weight: 900;
+            font-variant-numeric: tabular-nums;
+            margin-top: 1px;
+        }
+        .val-coins { color: var(--gold); text-shadow: 0 0 10px rgba(250, 204, 21, 0.3); }
+        .val-debt { color: #fb7185; text-shadow: 0 0 10px rgba(244, 63, 94, 0.3); }
+        .val-spins { color: var(--cyan); text-shadow: 0 0 10px rgba(34, 211, 238, 0.3); }
+        .val-mult { color: var(--emerald); text-shadow: 0 0 10px rgba(52, 211, 153, 0.3); }
+
+        /* 返済ノルマ進捗バー */
+        .progress-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .progress-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+        .progress-track {
+            width: 100%;
+            height: 12px;
+            border-radius: 999px;
+            background: rgba(5, 3, 14, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            overflow: hidden;
+            position: relative;
+        }
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #f43f5e, #f59e0b, #34d399);
+            transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 0 12px rgba(52, 211, 153, 0.45);
+        }
+        .progress-fill.cleared {
+            background: linear-gradient(90deg, #34d399, #22d3ee, #facc15);
+            animation: barGlow 1s infinite alternate;
+        }
+        @keyframes barGlow {
+            from { filter: brightness(1); }
+            to { filter: brightness(1.3); }
+        }
+
+        /* ノルマ達成時の返済バナー */
+        .repay-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 14px;
+            background: linear-gradient(90deg, rgba(16, 185, 129, 0.25), rgba(34, 211, 238, 0.25));
+            border: 1.5px solid var(--emerald);
+            box-shadow: 0 0 22px rgba(52, 211, 153, 0.32);
+            flex-wrap: wrap;
+        }
+        .repay-banner.show { display: flex; }
+        .repay-btn {
+            background: linear-gradient(90deg, #10b981, #22d3ee);
+            color: #022c22;
+            border: none;
+            border-radius: 10px;
+            padding: 8px 16px;
+            font-size: 0.85rem;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 0 16px rgba(52, 211, 153, 0.45);
+            transition: transform 0.1s ease;
+        }
+        .repay-btn:active { transform: scale(0.96); }
+
+        /* フリースピンバナー */
+        .fs-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            padding: 7px 14px;
+            border-radius: 12px;
+            background: linear-gradient(90deg, rgba(244, 63, 94, 0.9), rgba(168, 85, 247, 0.9));
+            font-size: 0.82rem;
+            font-weight: 900;
+            box-shadow: 0 0 18px rgba(244, 63, 94, 0.45);
+        }
+        .fs-banner.show { display: flex; }
+
+        /* =========================================================
+         * スロット筐体（5×3リール）
+         * ========================================================= */
+        .machine-frame {
+            background: linear-gradient(180deg, #1b1140 0%, #0d0822 100%);
+            border: 2px solid rgba(232, 121, 249, 0.55);
+            border-radius: 20px;
+            padding: 10px;
+            box-shadow: 0 0 32px rgba(168, 85, 247, 0.25), inset 0 0 24px rgba(0, 0, 0, 0.7);
+            position: relative;
+            overflow: hidden;
+        }
+        .machine-frame.fs-mode {
+            border-color: var(--gold);
+            box-shadow: 0 0 34px rgba(250, 204, 21, 0.45);
+        }
+
+        .reels-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+            background: #04020b;
+            padding: 6px;
+            border-radius: 14px;
+            border: 1px solid rgba(34, 211, 238, 0.25);
+            position: relative;
+        }
+
+        .reel-col {
+            position: relative;
+            height: clamp(222px, 40vw, 300px);
+            overflow: hidden;
+            border-radius: 10px;
+            background: linear-gradient(180deg, #09061a 0%, #161036 50%, #09061a 100%);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+        }
+
+        .reel-strip {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+        }
+        .reel-strip.spinning {
+            animation: reelScroll 0.13s linear infinite;
+            filter: blur(1.2px);
+        }
+        .reel-strip.spinning-turbo {
+            animation: reelScroll 0.07s linear infinite;
+            filter: blur(1.8px);
+        }
+        @keyframes reelScroll {
+            0% { transform: translateY(-20%); }
+            100% { transform: translateY(0%); }
+        }
+        .reel-strip.stop-bounce {
+            animation: stopBounce 0.16s cubic-bezier(0.22, 1.4, 0.36, 1);
+        }
+        @keyframes stopBounce {
+            0% { transform: translateY(-10px); }
+            100% { transform: translateY(0); }
+        }
+
+        .symbol-cell {
+            flex: 1;
+            min-height: 33.333%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+        .symbol-cell:last-child { border-bottom: none; }
+
+        .symbol-card {
+            width: 92%;
+            height: 86%;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 1.5px solid rgba(255, 255, 255, 0.12);
+            background: rgba(15, 11, 36, 0.78);
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
+        }
+        .symbol-emoji {
+            font-size: clamp(1.6rem, 5.8vw, 2.55rem);
+            line-height: 1;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+        }
+        .symbol-tag {
+            font-size: clamp(0.48rem, 1.4vw, 0.6rem);
+            font-weight: 900;
+            margin-top: 2px;
+            letter-spacing: 0.04em;
+        }
+
+        /* 絵柄カラーアクセント */
+        .sym-CHERRY .symbol-card { border-color: rgba(251, 113, 133, 0.45); }
+        .sym-LEMON .symbol-card { border-color: rgba(253, 224, 71, 0.45); }
+        .sym-GRAPE .symbol-card { border-color: rgba(192, 132, 252, 0.5); }
+        .sym-BELL .symbol-card { border-color: rgba(250, 204, 21, 0.65); background: radial-gradient(circle, rgba(250, 204, 21, 0.16), rgba(15, 11, 36, 0.85)); }
+        .sym-DIAMOND .symbol-card { border-color: rgba(34, 211, 238, 0.75); background: radial-gradient(circle, rgba(34, 211, 238, 0.2), rgba(15, 11, 36, 0.85)); }
+        .sym-SEVEN .symbol-card { border-color: rgba(244, 63, 94, 0.8); background: radial-gradient(circle, rgba(244, 63, 94, 0.24), rgba(15, 11, 36, 0.85)); }
+        .sym-CROWN .symbol-card { border-color: rgba(250, 204, 21, 0.9); background: radial-gradient(circle, rgba(250, 204, 21, 0.28), rgba(15, 11, 36, 0.85)); }
+        .sym-WILD .symbol-card { border-color: var(--gold); background: linear-gradient(135deg, rgba(250, 204, 21, 0.3), rgba(232, 121, 249, 0.32)); }
+        .sym-WILD .symbol-tag { color: var(--gold); }
+        .sym-SCATTER .symbol-card { border-color: var(--emerald); background: linear-gradient(135deg, rgba(52, 211, 153, 0.28), rgba(34, 211, 238, 0.28)); }
+        .sym-SCATTER .symbol-tag { color: var(--emerald); }
+
+        .symbol-cell.win .symbol-card {
+            border-color: var(--gold) !important;
+            box-shadow: 0 0 18px rgba(250, 204, 21, 0.9), inset 0 0 12px rgba(250, 204, 21, 0.45) !important;
+            animation: winPulse 0.5s ease-in-out infinite alternate;
+        }
+        @keyframes winPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.07); }
+        }
+
+        /* 浮き上がる配当テキスト */
+        .floating-win {
+            position: absolute;
+            left: 50%;
+            top: 42%;
+            transform: translate(-50%, -50%);
+            z-index: 15;
+            pointer-events: none;
+            text-align: center;
+            font-weight: 900;
+            text-shadow: 0 4px 16px rgba(0, 0, 0, 0.9), 0 0 18px rgba(250, 204, 21, 0.8);
+            animation: floatUp 1.35s ease-out forwards;
+        }
+        .floating-win .fw-main {
+            font-size: clamp(1.5rem, 6vw, 2.4rem);
+            color: var(--gold);
+        }
+        .floating-win .fw-sub {
+            font-size: 0.78rem;
+            color: var(--emerald);
+            margin-top: 2px;
+        }
+        @keyframes floatUp {
+            0% { opacity: 0; transform: translate(-50%, -25%) scale(0.75); }
+            18% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+            75% { opacity: 1; transform: translate(-50%, -78%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -105%) scale(0.96); }
+        }
+
+        .message-bar {
+            min-height: 24px;
+            margin-top: 8px;
+            text-align: center;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--cyan);
+        }
+
+        /* =========================================================
+         * アクションバー
+         * ========================================================= */
+        .controls-panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-neon);
+            border-radius: 16px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 8px;
+        }
+        @media (max-width: 520px) {
+            .controls-grid {
+                grid-template-columns: 1fr 1fr;
+                grid-template-areas:
+                    "spin spin"
+                    "bet right";
+            }
+            .spin-btn { grid-area: spin; width: 100% !important; height: 54px !important; }
+            .bet-group { grid-area: bet; }
+            .right-group { grid-area: right; }
+        }
+
+        .bet-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .circle-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(34, 211, 238, 0.55);
+            background: rgba(15, 23, 42, 0.9);
+            color: var(--cyan);
+            font-size: 1.15rem;
+            font-weight: 900;
+            cursor: pointer;
+        }
+        .circle-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .bet-info {
+            text-align: center;
+            min-width: 48px;
+        }
+        .bet-info small { display: block; font-size: 0.58rem; color: var(--text-muted); font-weight: 700; }
+        .bet-info strong { font-size: 1rem; color: var(--cyan); font-variant-numeric: tabular-nums; }
+
+        .spin-btn {
+            width: 118px;
+            height: 60px;
+            border-radius: 999px;
+            border: 2px solid #fef08a;
+            background: linear-gradient(135deg, #f43f5e 0%, #c026d3 52%, #f59e0b 100%);
+            color: #ffffff;
+            font-size: 1.2rem;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            cursor: pointer;
+            box-shadow: 0 0 24px rgba(244, 63, 94, 0.5);
+            transition: transform 0.1s ease;
+        }
+        .spin-btn:active:not(:disabled) { transform: scale(0.95); }
+        .spin-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+        .right-group {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+        }
+        .action-pill {
+            height: 38px;
+            padding: 0 11px;
+            border-radius: 12px;
+            border: 1.5px solid rgba(168, 85, 247, 0.55);
+            background: rgba(23, 15, 52, 0.9);
+            color: #e9d5ff;
+            font-size: 0.74rem;
+            font-weight: 800;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .action-pill.active-auto {
+            border-color: var(--pink);
+            background: rgba(244, 63, 94, 0.25);
+            color: #fecdd3;
+        }
+        .action-pill.highlight-shop {
+            border-color: var(--gold);
+            background: rgba(250, 204, 21, 0.2);
+            color: var(--gold);
+            box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+        }
+
+        /* =========================================================
+         * 所持レリック（インフレアイテム）インベントリバー
+         * ========================================================= */
+        .inventory-panel {
+            background: var(--bg-panel);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 14px;
+            padding: 8px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .inv-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+        .inv-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            min-height: 32px;
+            align-items: center;
+        }
+        .inv-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 8px;
+            border-radius: 10px;
+            background: rgba(30, 22, 64, 0.95);
+            border: 1px solid rgba(250, 204, 21, 0.45);
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+        .inv-badge:hover { transform: translateY(-1px); border-color: var(--gold); }
+        .inv-count {
+            font-size: 0.65rem;
+            font-weight: 900;
+            color: var(--gold);
+            background: rgba(250, 204, 21, 0.16);
+            padding: 1px 5px;
+            border-radius: 999px;
+        }
+        .inv-empty {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        /* =========================================================
+         * モーダル（ショップ・演出・ゲームオーバー・詳細）
+         * ========================================================= */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(4, 2, 12, 0.82);
+            backdrop-filter: blur(6px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 60;
+            padding: 14px;
+        }
+        .overlay.show { display: flex; }
+
+        .modal-card {
+            width: 100%;
+            max-width: 560px;
+            max-height: 88vh;
+            overflow-y: auto;
+            background: #120c2a;
+            border: 1.5px solid var(--border-neon);
+            border-radius: 20px;
+            padding: 18px;
+            box-shadow: 0 0 40px rgba(168, 85, 247, 0.35);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .modal-title {
+            font-size: 1.1rem;
+            font-weight: 900;
+            color: var(--gold);
+        }
+        .close-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        .shop-items-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+        @media (max-width: 540px) {
+            .shop-items-grid { grid-template-columns: 1fr; }
+        }
+        .shop-card {
+            background: var(--bg-card);
+            border: 1.5px solid rgba(168, 85, 247, 0.45);
+            border-radius: 14px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .shop-card.sold {
+            opacity: 0.45;
+            border-color: rgba(148, 163, 184, 0.25);
+        }
+        .shop-icon { font-size: 2rem; text-align: center; }
+        .shop-name { font-size: 0.88rem; font-weight: 900; color: var(--text-main); text-align: center; }
+        .shop-desc { font-size: 0.72rem; color: #cbd5e1; line-height: 1.45; text-align: center; }
+        .shop-buy-btn {
+            width: 100%;
+            padding: 8px;
+            border-radius: 10px;
+            border: none;
+            background: linear-gradient(90deg, #f59e0b, #facc15);
+            color: #1e1b4b;
+            font-size: 0.8rem;
+            font-weight: 900;
+            cursor: pointer;
+        }
+        .shop-buy-btn:disabled {
+            background: rgba(148, 163, 184, 0.3);
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .shop-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .reroll-btn {
+            padding: 9px 14px;
+            border-radius: 10px;
+            border: 1.5px solid var(--cyan);
+            background: rgba(34, 211, 238, 0.14);
+            color: var(--cyan);
+            font-size: 0.8rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .reroll-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .next-stage-btn {
+            padding: 9px 16px;
+            border-radius: 10px;
+            border: none;
+            background: linear-gradient(90deg, #10b981, #06b6d4);
+            color: #022c22;
+            font-size: 0.85rem;
+            font-weight: 900;
+            cursor: pointer;
+        }
+
+        .celeb-box {
+            text-align: center;
+            padding: 26px 22px;
+            border-radius: 22px;
+            border: 2px solid var(--gold);
+            background: radial-gradient(circle, rgba(168, 85, 247, 0.45), rgba(8, 5, 22, 0.96));
+            box-shadow: 0 0 46px rgba(250, 204, 21, 0.55);
+            max-width: 380px;
+            width: 92%;
+            cursor: pointer;
+        }
+        .celeb-title {
+            font-size: clamp(1.7rem, 6vw, 2.3rem);
+            font-weight: 900;
+            color: var(--gold);
+        }
+        .celeb-val {
+            font-size: clamp(1.4rem, 5vw, 2rem);
+            font-weight: 900;
+            color: var(--emerald);
+            margin-top: 8px;
+        }
+        .celeb-sub {
+            font-size: 0.8rem;
+            color: #cbd5e1;
+            margin-top: 10px;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- ヘッダー & 借金ステータス -->
+        <header class="top-panel">
+            <div class="header-row">
+                <div class="brand">
+                    <h1 class="brand-title">DEBT SLOT</h1>
+                    <span id="stage-badge" class="stage-badge">第1期</span>
+                </div>
+                <div class="header-actions">
+                    <button id="btn-sound" class="chip-btn on-emerald" type="button">🔊 音ON</button>
+                    <button id="btn-turbo" class="chip-btn" type="button">⚡ 高速</button>
+                    <button id="btn-restart-top" class="chip-btn" type="button">↺ 最初へ</button>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <span class="stat-label">所持コイン</span>
+                    <span id="stat-coins" class="stat-value val-coins">200</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">返済ノルマ</span>
+                    <span id="stat-debt" class="stat-value val-debt">500</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">残りスピン</span>
+                    <span id="stat-spins" class="stat-value val-spins">10</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">総合倍率</span>
+                    <span id="stat-mult" class="stat-value val-mult">×1.00</span>
+                </div>
+            </div>
+
+            <div class="progress-wrap">
+                <div class="progress-meta">
+                    <span>返済進捗</span>
+                    <span id="progress-text">40%</span>
+                </div>
+                <div class="progress-track">
+                    <div id="progress-fill" class="progress-fill"></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 返済達成バナー -->
+        <div id="repay-banner" class="repay-banner">
+            <div>
+                <strong style="color: var(--emerald);">🎉 返済ノルマ達成！</strong>
+                <span style="font-size: 0.78rem; color: #e2e8f0;">余剰コインを持ってショップへ進めます</span>
+            </div>
+            <button id="btn-repay-now" class="repay-btn" type="button">返済してショップへ →</button>
+        </div>
+
+        <!-- フリースピンバナー -->
+        <div id="fs-banner" class="fs-banner">
+            <span>🎁 FREE SPIN 残り <strong id="fs-remain">0</strong> 回（スピン消費なし）</span>
+            <span>倍率 ×2</span>
+        </div>
+
+        <!-- 5x3 スロット盤面 -->
+        <main id="machine-frame" class="machine-frame">
+            <div id="reels-grid" class="reels-grid"></div>
+            <div id="floating-layer"></div>
+            <div id="message-bar" class="message-bar">SPINを押して借金返済スタート！（スペースキー対応）</div>
+        </main>
+
+        <!-- 下部アクションバー -->
+        <section class="controls-panel">
+            <div class="controls-grid">
+                <div class="bet-group">
+                    <button id="btn-bet-minus" class="circle-btn" type="button">−</button>
+                    <div class="bet-info">
+                        <small>BET</small>
+                        <strong id="bet-val">20</strong>
+                    </div>
+                    <button id="btn-bet-plus" class="circle-btn" type="button">＋</button>
+                </div>
+
+                <button id="btn-spin" class="spin-btn" type="button">SPIN</button>
+
+                <div class="right-group">
+                    <button id="btn-auto" class="action-pill" type="button">🔁 AUTO</button>
+                    <button id="btn-shop" class="action-pill" type="button">🛒 ショップ</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 所持アイテム（レリック）インベントリ -->
+        <section class="inventory-panel">
+            <div class="inv-header">
+                <span>所持レリック（タップで効果確認）</span>
+                <span>コンボ: <strong id="combo-count" style="color: var(--gold);">0</strong> 連続 / 累計スピン: <strong id="total-spins">0</strong></span>
+            </div>
+            <div id="inv-list" class="inv-list">
+                <span class="inv-empty">まだアイテムを持っていません。返済してショップで購入しよう！</span>
+            </div>
+        </section>
+    </div>
+
+    <!-- ショップモーダル -->
+    <div id="shop-modal" class="overlay">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title">🛒 インフレ・ブラックマーケット</h2>
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
+                        所持コイン: <strong id="shop-coins" style="color: var(--gold);">0</strong>
+                    </div>
+                </div>
+                <button id="btn-close-shop" class="close-btn" type="button">×</button>
+            </div>
+
+            <div id="shop-items-grid" class="shop-items-grid"></div>
+
+            <div class="shop-footer">
+                <button id="btn-reroll" class="reroll-btn" type="button">🔄 引き直し (100)</button>
+                <button id="btn-next-stage" class="next-stage-btn" type="button">閉じる / 続ける</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- BIG WIN / 返済達成 / 演出オーバーレイ -->
+    <div id="celeb-overlay" class="overlay">
+        <div class="celeb-box">
+            <div id="celeb-title" class="celeb-title">BIG WIN!</div>
+            <div id="celeb-val" class="celeb-val">+1,000</div>
+            <div id="celeb-sub" class="celeb-sub">タップして閉じる</div>
+        </div>
+    </div>
+
+    <!-- ゲームオーバー（破産）モーダル -->
+    <div id="gameover-modal" class="overlay">
+        <div class="celeb-box" style="border-color: var(--pink); cursor: default;">
+            <div class="celeb-title" style="color: var(--pink);">💀 破産（GAME OVER）</div>
+            <div id="go-stats" class="celeb-sub" style="text-align: left; background: rgba(0,0,0,0.4); padding: 12px; border-radius: 12px; margin-top: 12px;"></div>
+            <button id="btn-retry" class="repay-btn" type="button" style="width: 100%; margin-top: 14px; background: linear-gradient(90deg, #f43f5e, #f59e0b); color: #fff;">
+                最初からやり直す
+            </button>
+        </div>
+    </div>
+
+    <!-- アイテム詳細ツールチップモーダル -->
+    <div id="item-detail-modal" class="overlay">
+        <div class="modal-card" style="max-width: 340px; text-align: center;">
+            <div id="detail-icon" style="font-size: 2.6rem;"></div>
+            <h3 id="detail-name" style="font-size: 1.05rem; font-weight: 900; color: var(--gold);"></h3>
+            <p id="detail-desc" style="font-size: 0.82rem; color: #e2e8f0; line-height: 1.5;"></p>
+            <div id="detail-count" style="font-size: 0.78rem; color: var(--cyan); font-weight: 800;"></div>
+            <button id="btn-close-detail" class="next-stage-btn" type="button" style="margin-top: 6px;">閉じる</button>
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            'use strict';
+
+            const SAVE_KEY = 'debt_slot_roguelite_v1';
+            const BET_OPTIONS = [10, 20, 50, 100, 250, 500, 1000, 5000];
+            const NUM_REELS = 5;
+            const NUM_ROWS = 3;
+
+            // --- 絵柄定義 ---
+            const SYMBOLS = {
+                CHERRY:  { id: 'CHERRY',  emoji: '🍒', tag: '',     fruit: true,  baseWeight: 22, payout: { 3: 10, 4: 25,  5: 75  } },
+                LEMON:   { id: 'LEMON',   emoji: '🍋', tag: '',     fruit: true,  baseWeight: 22, payout: { 3: 10, 4: 25,  5: 75  } },
+                GRAPE:   { id: 'GRAPE',   emoji: '🍇', tag: '',     fruit: true,  baseWeight: 18, payout: { 3: 14, 4: 35,  5: 100 } },
+                BELL:    { id: 'BELL',    emoji: '🔔', tag: 'MID',  fruit: false, baseWeight: 14, payout: { 3: 22, 4: 65,  5: 200 } },
+                DIAMOND: { id: 'DIAMOND', emoji: '💎', tag: 'HIGH', fruit: false, baseWeight: 10, payout: { 3: 35, 4: 110, 5: 350 } },
+                SEVEN:   { id: 'SEVEN',   emoji: '7️⃣', tag: '777',  fruit: false, baseWeight: 7,  payout: { 3: 55, 4: 180, 5: 600 } },
+                CROWN:   { id: 'CROWN',   emoji: '👑', tag: 'KING', fruit: false, baseWeight: 5,  payout: { 3: 80, 4: 260, 5: 900 } },
+                WILD:    { id: 'WILD',    emoji: '🃏', tag: 'WILD', fruit: false, baseWeight: 6,  payout: { 3: 45, 4: 150, 5: 500 } },
+                SCATTER: { id: 'SCATTER', emoji: '🎁', tag: 'FREE', fruit: false, baseWeight: 5,  payout: {} }
+            };
+
+            const PAYLINES = [
+                [1, 1, 1, 1, 1],
+                [0, 0, 0, 0, 0],
+                [2, 2, 2, 2, 2],
+                [0, 1, 2, 1, 0],
+                [2, 1, 0, 1, 2],
+                [0, 0, 1, 2, 2],
+                [2, 2, 1, 0, 0],
+                [1, 0, 0, 0, 1],
+                [1, 2, 2, 2, 1],
+                [0, 1, 0, 1, 0]
+            ];
+
+            // --- 12種類のインフレ・レリック定義 ---
+            const RELICS = [
+                { id: 'fruit_crown',  icon: '🍍', name: 'フルーツ王の冠',     cost: 120, desc: '🍒🍋🍇の配当が ×1.5（重複で乗算インフレ）' },
+                { id: 'diamond_mill', icon: '💠', name: 'ダイヤ研磨機',       cost: 160, desc: '💎の基礎配当+40 ＆ 総合倍率+0.5x' },
+                { id: 'seven_circuit',icon: '🎰', name: 'ラッキーセブン回路', cost: 200, desc: '7️⃣の出現率UP ＆ 7️⃣の配当が ×2' },
+                { id: 'gold_gear',    icon: '⚙️', name: '黄金の歯車',         cost: 140, desc: '所持ごとに総合倍率が +0.5x 加算' },
+                { id: 'dark_interest',icon: '📜', name: '闇の金利契約',       cost: 280, desc: 'スピン毎に所持コインの +15% を利子で獲得' },
+                { id: 'combo_amp',    icon: '⚡', name: '連鎖アンプ',         cost: 180, desc: '連続当選ごとに倍率 +0.3x（外れるとリセット）' },
+                { id: 'extra_spin',   icon: '🎟️', name: '追加スピン券',       cost: 150, desc: '各期の最大スピン数が +2 回増加' },
+                { id: 'wild_mod',     icon: '🃏', name: 'ワイルド増設機',     cost: 220, desc: '🃏 WILD の出現確率が大幅に上昇' },
+                { id: 'risk_dice',    icon: '🎲', name: 'ハイリスク・ダイス', cost: 260, desc: '所持レリック1個につき総合倍率 ×1.18' },
+                { id: 'collector_bag',icon: '👛', name: 'コレクターの財布',   cost: 170, desc: '所持レリック合計数 ×10% の全体倍率UP' },
+                { id: 'scatter_amp',  icon: '📡', name: 'スキャッター増幅器', cost: 210, desc: '🎁が出やすくなり、FREE SPIN回数が +3 回' },
+                { id: 'inflation_tnt',icon: '💣', name: 'インフレの起爆剤',   cost: 320, desc: '10スピンごとに永久倍率 +0.5x が加算' }
+            ];
+
+            // --- 借金ノルマ曲線 ---
+            const BASE_DEBTS = [500, 1500, 4500, 15000, 50000, 200000, 1000000];
+            function getDebtForStage(stage) {
+                if (stage <= BASE_DEBTS.length) return BASE_DEBTS[stage - 1];
+                return Math.floor(BASE_DEBTS[BASE_DEBTS.length - 1] * Math.pow(4, stage - BASE_DEBTS.length));
+            }
+
+            // --- 合成サウンドエンジン（Web Audio API） ---
+            class SoundFX {
+                constructor() {
+                    this.ctx = null;
+                    this.enabled = true;
+                }
+                unlock() {
+                    if (!this.enabled) return;
+                    if (!this.ctx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (AC) this.ctx = new AC();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                }
+                tone(freq, dur, type = 'sine', vol = 0.07, delay = 0) {
+                    if (!this.enabled || !this.ctx) return;
+                    const t = this.ctx.currentTime + delay;
+                    const o = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    o.type = type;
+                    o.frequency.setValueAtTime(freq, t);
+                    g.gain.setValueAtTime(vol, t);
+                    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+                    o.connect(g);
+                    g.connect(this.ctx.destination);
+                    o.start(t);
+                    o.stop(t + dur + 0.02);
+                }
+                spin() { this.tone(220, 0.08, 'triangle', 0.06, 0); this.tone(330, 0.07, 'triangle', 0.05, 0.04); }
+                stop(i) { this.tone(120 + i * 25, 0.06, 'square', 0.045, 0); }
+                win(combo = 1) {
+                    const base = 480 + Math.min(combo, 8) * 35;
+                    [base, base * 1.25, base * 1.5].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.07, i * 0.06));
+                }
+                bigWin() {
+                    [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => this.tone(f, 0.2, 'sawtooth', 0.055, i * 0.07));
+                }
+                buy() { this.tone(660, 0.09, 'triangle', 0.08, 0); this.tone(990, 0.14, 'triangle', 0.08, 0.06); }
+                clear() { [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.09, i * 0.08)); }
+                over() { this.tone(180, 0.3, 'sawtooth', 0.08, 0); this.tone(120, 0.45, 'sawtooth', 0.08, 0.18); }
+            }
+            const sfx = new SoundFX();
+
+            // --- ゲーム状態 ---
+            const state = {
+                stage: 1,
+                coins: 200,
+                debt: 500,
+                spinsLeft: 10,
+                betIndex: 1, // 20
+                items: {},   // { relicId: count }
+                shopOffers: [], // [{ id, sold }]
+                rerollCost: 100,
+                combo: 0,
+                totalSpins: 0,
+                maxWin: 0,
+                permMultBonus: 0, // インフレ起爆剤による永久倍率
+                freeSpins: 0,
+                soundOn: true,
+                turbo: false,
+                spinning: false,
+                autoOn: false,
+                inPostClearShop: false,
+                grid: []
+            };
+
+            let dom = {};
+            let reelStrips = [];
+            let autoTimer = null;
+            let celebTimer = null;
+
+            // --- 数値フォーマット（日本語スマート表記） ---
+            function formatNum(n) {
+                const v = Math.floor(n);
+                if (v >= 100000000) return (v / 100000000).toFixed(2).replace(/\.00$/, '') + '億';
+                if (v >= 10000) return (v / 10000).toFixed(v >= 100000 ? 1 : 2).replace(/\.0+$/, '') + '万';
+                return v.toLocaleString('ja-JP');
+            }
+
+            function itemCount(id) {
+                return state.items[id] || 0;
+            }
+
+            function totalOwnedItems() {
+                return Object.values(state.items).reduce((a, b) => a + b, 0);
+            }
+
+            function maxSpinsForStage() {
+                return 10 + itemCount('extra_spin') * 2;
+            }
+
+            function currentGlobalMultiplier() {
+                let mult = 1.0;
+                mult += itemCount('gold_gear') * 0.5;
+                mult += itemCount('diamond_mill') * 0.5;
+                mult += state.permMultBonus;
+                if (state.combo > 0 && itemCount('combo_amp') > 0) {
+                    mult += state.combo * 0.3 * itemCount('combo_amp');
+                }
+                const owned = totalOwnedItems();
+                if (itemCount('collector_bag') > 0) {
+                    mult *= (1 + owned * 0.1 * itemCount('collector_bag'));
+                }
+                if (itemCount('risk_dice') > 0) {
+                    mult *= Math.pow(1.18, Math.min(owned, 20) * itemCount('risk_dice'));
+                }
+                return mult;
+            }
+
+            function currentBet() {
+                return BET_OPTIONS[state.betIndex];
+            }
+
+            // --- 重み付きシンボル抽選 ---
+            function randomSymbol() {
+                const pool = [];
+                Object.keys(SYMBOLS).forEach(k => {
+                    let w = SYMBOLS[k].baseWeight;
+                    if (k === 'SEVEN') w += itemCount('seven_circuit') * 6;
+                    if (k === 'WILD') w += itemCount('wild_mod') * 5;
+                    if (k === 'SCATTER') w += itemCount('scatter_amp') * 3;
+                    for (let i = 0; i < w; i++) pool.push(k);
+                });
+                return pool[Math.floor(Math.random() * pool.length)];
+            }
+
+            // --- 保存 / 復元 ---
+            function saveState() {
+                try {
+                    localStorage.setItem(SAVE_KEY, JSON.stringify({
+                        stage: state.stage,
+                        coins: state.coins,
+                        debt: state.debt,
+                        spinsLeft: state.spinsLeft,
+                        betIndex: state.betIndex,
+                        items: state.items,
+                        combo: state.combo,
+                        totalSpins: state.totalSpins,
+                        maxWin: state.maxWin,
+                        permMultBonus: state.permMultBonus,
+                        freeSpins: state.freeSpins,
+                        soundOn: state.soundOn,
+                        turbo: state.turbo
+                    }));
+                } catch (e) {}
+            }
+
+            function loadState() {
+                try {
+                    const raw = localStorage.getItem(SAVE_KEY);
+                    if (!raw) return;
+                    const d = JSON.parse(raw);
+                    if (!d || typeof d.stage !== 'number') return;
+                    state.stage = Math.max(1, d.stage);
+                    state.coins = Math.max(0, Math.floor(d.coins || 0));
+                    state.debt = Math.max(100, Math.floor(d.debt || getDebtForStage(state.stage)));
+                    state.spinsLeft = Math.max(0, Math.floor(d.spinsLeft || 0));
+                    state.betIndex = Math.min(BET_OPTIONS.length - 1, Math.max(0, d.betIndex || 1));
+                    state.items = (d.items && typeof d.items === 'object') ? d.items : {};
+                    state.combo = Math.max(0, d.combo || 0);
+                    state.totalSpins = Math.max(0, d.totalSpins || 0);
+                    state.maxWin = Math.max(0, d.maxWin || 0);
+                    state.permMultBonus = Math.max(0, d.permMultBonus || 0);
+                    state.freeSpins = Math.max(0, d.freeSpins || 0);
+                    state.soundOn = typeof d.soundOn === 'boolean' ? d.soundOn : true;
+                    state.turbo = typeof d.turbo === 'boolean' ? d.turbo : false;
+                } catch (e) {}
+            }
+
+            // --- DOM構築 ---
+            function cellHTML(symKey, isWin = false) {
+                const s = SYMBOLS[symKey];
+                return `
+                    <div class="symbol-cell sym-${s.id} ${isWin ? 'win' : ''}">
+                        <div class="symbol-card">
+                            <span class="symbol-emoji">${s.emoji}</span>
+                            ${s.tag ? `<span class="symbol-tag">${s.tag}</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            }
+
+            function buildReels() {
+                dom.reelsGrid.innerHTML = '';
+                reelStrips = [];
+                state.grid = Array.from({ length: NUM_REELS }, () =>
+                    Array.from({ length: NUM_ROWS }, () => randomSymbol())
+                );
+                for (let c = 0; c < NUM_REELS; c++) {
+                    const col = document.createElement('div');
+                    col.className = 'reel-col';
+                    const strip = document.createElement('div');
+                    strip.className = 'reel-strip';
+                    strip.innerHTML = state.grid[c].map(sym => cellHTML(sym)).join('');
+                    col.appendChild(strip);
+                    dom.reelsGrid.appendChild(col);
+                    reelStrips.push(strip);
+                }
+            }
+
+            function renderReel(c, winRows = new Set()) {
+                reelStrips[c].innerHTML = state.grid[c]
+                    .map((sym, r) => cellHTML(sym, winRows.has(r)))
+                    .join('');
+            }
+
+            function spawnFloatingWin(amount, subText) {
+                const el = document.createElement('div');
+                el.className = 'floating-win';
+                el.innerHTML = `<div class="fw-main">+${formatNum(amount)}</div><div class="fw-sub">${subText}</div>`;
+                dom.floatingLayer.appendChild(el);
+                setTimeout(() => el.remove(), 1400);
+            }
+
+            // --- UI更新 ---
+            function updateUI() {
+                dom.stageBadge.textContent = `第${state.stage}期`;
+                dom.statCoins.textContent = formatNum(state.coins);
+                dom.statDebt.textContent = formatNum(state.debt);
+                dom.statSpins.textContent = String(state.spinsLeft);
+                dom.statMult.textContent = `×${currentGlobalMultiplier().toFixed(2)}`;
+                dom.betVal.textContent = formatNum(currentBet());
+                dom.comboCount.textContent = String(state.combo);
+                dom.totalSpins.textContent = String(state.totalSpins);
+
+                const pct = Math.min(100, Math.round((state.coins / state.debt) * 100));
+                dom.progressText.textContent = `${pct}%`;
+                dom.progressFill.style.width = `${pct}%`;
+                const cleared = state.coins >= state.debt;
+                dom.progressFill.classList.toggle('cleared', cleared);
+                dom.repayBanner.classList.toggle('show', cleared);
+                dom.btnShop.classList.toggle('highlight-shop', cleared);
+
+                // フリースピン
+                const isFS = state.freeSpins > 0;
+                dom.fsBanner.classList.toggle('show', isFS);
+                dom.machineFrame.classList.toggle('fs-mode', isFS);
+                dom.fsRemain.textContent = String(state.freeSpins);
+
+                // サウンド / 高速 / AUTO
+                sfx.enabled = state.soundOn;
+                dom.btnSound.textContent = state.soundOn ? '🔊 音ON' : '🔇 音OFF';
+                dom.btnSound.classList.toggle('on-emerald', state.soundOn);
+                dom.btnTurbo.textContent = state.turbo ? '⚡ 高速ON' : '⚡ 高速';
+                dom.btnTurbo.classList.toggle('on-gold', state.turbo);
+                dom.btnAuto.classList.toggle('active-auto', state.autoOn);
+                dom.btnAuto.textContent = state.autoOn ? '⏹ 停止' : '🔁 AUTO';
+
+                dom.btnBetMinus.disabled = state.spinning || state.betIndex === 0;
+                dom.btnBetPlus.disabled = state.spinning || state.betIndex === BET_OPTIONS.length - 1;
+                dom.btnSpin.disabled = state.spinning;
+
+                renderInventory();
+            }
+
+            function renderInventory() {
+                const entries = Object.entries(state.items).filter(([, c]) => c > 0);
+                if (entries.length === 0) {
+                    dom.invList.innerHTML = '<span class="inv-empty">まだアイテムを持っていません。返済してショップで購入しよう！</span>';
+                    return;
+                }
+                dom.invList.innerHTML = '';
+                entries.forEach(([id, count]) => {
+                    const r = RELICS.find(x => x.id === id);
+                    if (!r) return;
+                    const badge = document.createElement('button');
+                    badge.type = 'button';
+                    badge.className = 'inv-badge';
+                    badge.innerHTML = `<span>${r.icon}</span><span>${r.name}</span><span class="inv-count">×${count}</span>`;
+                    badge.addEventListener('click', () => {
+                        dom.detailIcon.textContent = r.icon;
+                        dom.detailName.textContent = r.name;
+                        dom.detailDesc.textContent = r.desc;
+                        dom.detailCount.textContent = `所持数: ${count} 個`;
+                        dom.itemDetailModal.classList.add('show');
+                    });
+                    dom.invList.appendChild(badge);
+                });
+            }
+
+            function showCelebration(title, val, sub, dur = 1800) {
+                clearTimeout(celebTimer);
+                dom.celebTitle.textContent = title;
+                dom.celebVal.textContent = val;
+                dom.celebSub.textContent = sub;
+                dom.celebOverlay.classList.add('show');
+                celebTimer = setTimeout(() => dom.celebOverlay.classList.remove('show'), dur);
+            }
+
+            // --- 配当計算 ---
+            function evaluateSpin(bet) {
+                const lineBet = bet / 10;
+                let baseWin = 0;
+                const winCells = Array.from({ length: NUM_REELS }, () => new Set());
+                let linesWon = 0;
+
+                PAYLINES.forEach(line => {
+                    const first = state.grid[0][line[0]];
+                    if (first === 'SCATTER') return;
+                    let target = first;
+                    let match = 1;
+                    for (let c = 1; c < NUM_REELS; c++) {
+                        const s = state.grid[c][line[c]];
+                        if (s === 'SCATTER') break;
+                        if (target === 'WILD') {
+                            if (s !== 'WILD') target = s;
+                            match++;
+                        } else if (s === target || s === 'WILD') {
+                            match++;
+                        } else {
+                            break;
+                        }
+                    }
+                    if (match >= 3) {
+                        const sym = SYMBOLS[target];
+                        let pay = (sym.payout[match] || 0);
+                        if (target === 'DIAMOND') pay += itemCount('diamond_mill') * 40;
+                        if (sym.fruit && itemCount('fruit_crown') > 0) {
+                            pay *= Math.pow(1.5, itemCount('fruit_crown'));
+                        }
+                        if (target === 'SEVEN' && itemCount('seven_circuit') > 0) {
+                            pay *= Math.pow(2, itemCount('seven_circuit'));
+                        }
+                        if (pay > 0) {
+                            baseWin += lineBet * pay;
+                            linesWon++;
+                            for (let c = 0; c < match; c++) winCells[c].add(line[c]);
+                        }
+                    }
+                });
+
+                let scatters = 0;
+                for (let c = 0; c < NUM_REELS; c++) {
+                    for (let r = 0; r < NUM_ROWS; r++) {
+                        if (state.grid[c][r] === 'SCATTER') {
+                            scatters++;
+                            winCells[c].add(r);
+                        }
+                    }
+                }
+                if (scatters < 3) {
+                    // スキャッター未達成時はハイライトを外す
+                    for (let c = 0; c < NUM_REELS; c++) {
+                        for (let r = 0; r < NUM_ROWS; r++) {
+                            if (state.grid[c][r] === 'SCATTER') winCells[c].delete(r);
+                        }
+                    }
+                }
+
+                return { baseWin, linesWon, winCells, scatters };
+            }
+
+            // --- スピン実行 ---
+            function spinOnce() {
+                if (state.spinning) return;
+                sfx.unlock();
+
+                const isFS = state.freeSpins > 0;
+                if (!isFS && state.spinsLeft <= 0) {
+                    if (state.coins >= state.debt) {
+                        repayAndEnterShop();
+                    } else {
+                        triggerGameOver();
+                    }
+                    return;
+                }
+
+                const bet = currentBet();
+                if (!isFS && state.coins < bet) {
+                    // ベットが所持金より大きい場合は自動調整または0ベット救済
+                    if (state.coins > 0) {
+                        const lowerIdx = [...BET_OPTIONS].reverse().findIndex(b => b <= state.coins);
+                        if (lowerIdx !== -1) state.betIndex = BET_OPTIONS.length - 1 - lowerIdx;
+                    }
+                }
+                const actualBet = Math.min(currentBet(), isFS ? currentBet() : Math.max(10, state.coins));
+
+                state.spinning = true;
+                state.totalSpins++;
+
+                // 闇の金利契約（スピン毎に所持コインの+15% × 所持数）
+                let interestGain = 0;
+                if (itemCount('dark_interest') > 0 && state.coins > 0) {
+                    interestGain = Math.floor(state.coins * 0.15 * itemCount('dark_interest'));
+                    state.coins += interestGain;
+                }
+
+                // インフレの起爆剤（10スピンごとに永久+0.5x）
+                if (itemCount('inflation_tnt') > 0 && state.totalSpins % 10 === 0) {
+                    state.permMultBonus += 0.5 * itemCount('inflation_tnt');
+                }
+
+                if (isFS) {
+                    state.freeSpins--;
+                } else {
+                    state.spinsLeft--;
+                    state.coins = Math.max(0, state.coins - Math.min(actualBet, state.coins));
+                }
+
+                sfx.spin();
+                dom.messageBar.textContent = interestGain > 0
+                    ? `闇の金利で +${formatNum(interestGain)} コイン！回転中...`
+                    : (isFS ? 'FREE SPIN 回転中...' : '回転中...');
+                updateUI();
+
+                const nextGrid = Array.from({ length: NUM_REELS }, () =>
+                    Array.from({ length: NUM_ROWS }, () => randomSymbol())
+                );
+                reelStrips.forEach(s => {
+                    s.classList.remove('stop-bounce');
+                    s.classList.add(state.turbo ? 'spinning-turbo' : 'spinning');
+                });
+
+                const baseDelay = state.turbo ? 90 : 280;
+                const stepDelay = state.turbo ? 65 : 190;
+
+                for (let c = 0; c < NUM_REELS; c++) {
+                    setTimeout(() => {
+                        state.grid[c] = nextGrid[c];
+                        const s = reelStrips[c];
+                        s.classList.remove('spinning', 'spinning-turbo');
+                        renderReel(c);
+                        s.classList.add('stop-bounce');
+                        sfx.stop(c);
+                        if (c === NUM_REELS - 1) finishSpin(actualBet, isFS);
+                    }, baseDelay + c * stepDelay);
+                }
+            }
+
+            function finishSpin(bet, wasFS) {
+                const res = evaluateSpin(bet);
+                for (let c = 0; c < NUM_REELS; c++) {
+                    if (res.winCells[c].size > 0) renderReel(c, res.winCells[c]);
+                }
+
+                if (res.baseWin > 0) {
+                    state.combo++;
+                } else {
+                    state.combo = 0;
+                }
+
+                const mult = currentGlobalMultiplier() * (wasFS ? 2 : 1);
+                const finalWin = Math.floor(res.baseWin * mult);
+
+                state.coins += finalWin;
+                if (finalWin > state.maxWin) state.maxWin = finalWin;
+
+                if (res.scatters >= 3) {
+                    const addFS = 8 + itemCount('scatter_amp') * 3;
+                    state.freeSpins += addFS;
+                    sfx.bigWin();
+                    showCelebration('FREE SPIN!', `+${addFS} 回`, 'フリースピン中は倍率 ×2！', 2000);
+                }
+
+                if (finalWin > 0) {
+                    spawnFloatingWin(finalWin, `${res.linesWon}ライン ×${mult.toFixed(2)}`);
+                    if (finalWin >= bet * 15) {
+                        sfx.bigWin();
+                        showCelebration('MEGA WIN!', `+${formatNum(finalWin)}`, `総合倍率 ×${mult.toFixed(2)}`, 1900);
+                    } else if (finalWin >= bet * 6) {
+                        sfx.bigWin();
+                        showCelebration('BIG WIN!', `+${formatNum(finalWin)}`, `総合倍率 ×${mult.toFixed(2)}`, 1500);
+                    } else {
+                        sfx.win(state.combo);
+                    }
+                    dom.messageBar.textContent = `当選！ +${formatNum(finalWin)}（倍率 ×${mult.toFixed(2)}）`;
+                } else {
+                    dom.messageBar.textContent = 'ハズレ！次のスピンで挽回しよう';
+                }
+
+                state.spinning = false;
+                saveState();
+                updateUI();
+
+                // 残りスピン0判定
+                if (state.spinsLeft <= 0 && state.freeSpins <= 0) {
+                    state.autoOn = false;
+                    clearTimeout(autoTimer);
+                    updateUI();
+                    if (state.coins >= state.debt) {
+                        dom.messageBar.textContent = 'ノルマ達成！「返済してショップへ」を押してください';
+                    } else {
+                        setTimeout(triggerGameOver, 550);
+                    }
+                    return;
+                }
+
+                if (state.autoOn) {
+                    clearTimeout(autoTimer);
+                    autoTimer = setTimeout(spinOnce, state.turbo ? 260 : 650);
+                }
+            }
+
+            // --- 返済 & ショップ ---
+            function rollShopOffers() {
+                const shuffled = [...RELICS].sort(() => Math.random() - 0.5);
+                state.shopOffers = shuffled.slice(0, 3).map(r => ({
+                    id: r.id,
+                    cost: Math.floor(r.cost * Math.pow(1.25, state.stage - 1)),
+                    sold: false
+                }));
+            }
+
+            function renderShop() {
+                dom.shopCoins.textContent = formatNum(state.coins);
+                dom.btnReroll.textContent = `🔄 引き直し (${formatNum(state.rerollCost)})`;
+                dom.btnReroll.disabled = state.coins < state.rerollCost;
+                dom.btnNextStage.textContent = state.inPostClearShop ? `第${state.stage}期へ進む →` : '閉じる';
+
+                dom.shopItemsGrid.innerHTML = '';
+                state.shopOffers.forEach((offer, idx) => {
+                    const r = RELICS.find(x => x.id === offer.id);
+                    const card = document.createElement('div');
+                    card.className = `shop-card ${offer.sold ? 'sold' : ''}`;
+                    card.innerHTML = `
+                        <div>
+                            <div class="shop-icon">${r.icon}</div>
+                            <div class="shop-name">${r.name}</div>
+                            <div class="shop-desc">${r.desc}</div>
+                        </div>
+                        <button type="button" class="shop-buy-btn" ${offer.sold || state.coins < offer.cost ? 'disabled' : ''}>
+                            ${offer.sold ? 'SOLD OUT' : `${formatNum(offer.cost)} で購入`}
+                        </button>
+                    `;
+                    card.querySelector('.shop-buy-btn').addEventListener('click', () => {
+                        if (offer.sold || state.coins < offer.cost) return;
+                        state.coins -= offer.cost;
+                        state.items[offer.id] = (state.items[offer.id] || 0) + 1;
+                        offer.sold = true;
+                        sfx.buy();
+                        saveState();
+                        updateUI();
+                        renderShop();
+                    });
+                    dom.shopItemsGrid.appendChild(card);
+                });
+            }
+
+            function openShop(postClear = false) {
+                state.autoOn = false;
+                clearTimeout(autoTimer);
+                state.inPostClearShop = postClear;
+                if (state.shopOffers.length === 0 || postClear) {
+                    state.rerollCost = Math.max(50, Math.floor(100 * Math.pow(1.2, state.stage - 1)));
+                    rollShopOffers();
+                }
+                renderShop();
+                dom.shopModal.classList.add('show');
+                updateUI();
+            }
+
+            function repayAndEnterShop() {
+                if (state.coins < state.debt) return;
+                state.coins -= state.debt;
+                state.stage++;
+                state.debt = getDebtForStage(state.stage);
+                state.spinsLeft = maxSpinsForStage();
+                state.combo = 0;
+                sfx.clear();
+                saveState();
+                updateUI();
+                openShop(true);
+            }
+
+            function triggerGameOver() {
+                sfx.over();
+                dom.goStats.innerHTML = `
+                    ・到達ステージ：<strong>第${state.stage}期</strong><br>
+                    ・累計スピン数：<strong>${state.totalSpins}回</strong><br>
+                    ・最高単発WIN：<strong>${formatNum(state.maxWin)}</strong><br>
+                    ・所持レリック：<strong>${totalOwnedItems()}個</strong>
+                `;
+                dom.gameoverModal.classList.add('show');
+            }
+
+            function resetGame() {
+                state.autoOn = false;
+                clearTimeout(autoTimer);
+                state.stage = 1;
+                state.coins = 200;
+                state.debt = getDebtForStage(1);
+                state.spinsLeft = 10;
+                state.betIndex = 1;
+                state.items = {};
+                state.shopOffers = [];
+                state.combo = 0;
+                state.totalSpins = 0;
+                state.maxWin = 0;
+                state.permMultBonus = 0;
+                state.freeSpins = 0;
+                state.inPostClearShop = false;
+                dom.gameoverModal.classList.remove('show');
+                dom.shopModal.classList.remove('show');
+                buildReels();
+                saveState();
+                updateUI();
+                dom.messageBar.textContent = '新しい借金生活が始まった！第1期ノルマ 500 を返そう';
+            }
+
+            // --- イベント登録 ---
+            function bindEvents() {
+                dom.btnSpin.addEventListener('click', spinOnce);
+                dom.btnBetMinus.addEventListener('click', () => {
+                    if (state.betIndex > 0) { state.betIndex--; saveState(); updateUI(); }
+                });
+                dom.btnBetPlus.addEventListener('click', () => {
+                    if (state.betIndex < BET_OPTIONS.length - 1) { state.betIndex++; saveState(); updateUI(); }
+                });
+                dom.btnSound.addEventListener('click', () => {
+                    state.soundOn = !state.soundOn;
+                    if (state.soundOn) sfx.unlock();
+                    saveState();
+                    updateUI();
+                });
+                dom.btnTurbo.addEventListener('click', () => {
+                    state.turbo = !state.turbo;
+                    saveState();
+                    updateUI();
+                });
+                dom.btnAuto.addEventListener('click', () => {
+                    state.autoOn = !state.autoOn;
+                    updateUI();
+                    if (state.autoOn && !state.spinning) spinOnce();
+                    if (!state.autoOn) clearTimeout(autoTimer);
+                });
+                dom.btnShop.addEventListener('click', () => openShop(false));
+                dom.btnRepayNow.addEventListener('click', repayAndEnterShop);
+                dom.btnCloseShop.addEventListener('click', () => { dom.shopModal.classList.remove('show'); state.inPostClearShop = false; });
+                dom.btnNextStage.addEventListener('click', () => { dom.shopModal.classList.remove('show'); state.inPostClearShop = false; });
+                dom.btnReroll.addEventListener('click', () => {
+                    if (state.coins < state.rerollCost) return;
+                    state.coins -= state.rerollCost;
+                    state.rerollCost = Math.floor(state.rerollCost * 1.5);
+                    rollShopOffers();
+                    sfx.buy();
+                    saveState();
+                    updateUI();
+                    renderShop();
+                });
+                dom.celebOverlay.addEventListener('click', () => {
+                    clearTimeout(celebTimer);
+                    dom.celebOverlay.classList.remove('show');
+                });
+                dom.btnCloseDetail.addEventListener('click', () => dom.itemDetailModal.classList.remove('show'));
+                dom.itemDetailModal.addEventListener('click', e => { if (e.target === dom.itemDetailModal) dom.itemDetailModal.classList.remove('show'); });
+                dom.btnRetry.addEventListener('click', resetGame);
+                dom.btnRestartTop.addEventListener('click', resetGame);
+
+                window.addEventListener('keydown', e => {
+                    if (e.code === 'Space' && !dom.shopModal.classList.contains('show') && !dom.gameoverModal.classList.contains('show')) {
+                        e.preventDefault();
+                        if (!state.spinning) spinOnce();
+                    }
+                });
+            }
+
+            // --- 初期化 ---
+            function init() {
+                dom = {
+                    stageBadge: document.getElementById('stage-badge'),
+                    statCoins: document.getElementById('stat-coins'),
+                    statDebt: document.getElementById('stat-debt'),
+                    statSpins: document.getElementById('stat-spins'),
+                    statMult: document.getElementById('stat-mult'),
+                    progressText: document.getElementById('progress-text'),
+                    progressFill: document.getElementById('progress-fill'),
+                    repayBanner: document.getElementById('repay-banner'),
+                    btnRepayNow: document.getElementById('btn-repay-now'),
+                    fsBanner: document.getElementById('fs-banner'),
+                    fsRemain: document.getElementById('fs-remain'),
+                    machineFrame: document.getElementById('machine-frame'),
+                    reelsGrid: document.getElementById('reels-grid'),
+                    floatingLayer: document.getElementById('floating-layer'),
+                    messageBar: document.getElementById('message-bar'),
+                    btnBetMinus: document.getElementById('btn-bet-minus'),
+                    btnBetPlus: document.getElementById('btn-bet-plus'),
+                    betVal: document.getElementById('bet-val'),
+                    btnSpin: document.getElementById('btn-spin'),
+                    btnAuto: document.getElementById('btn-auto'),
+                    btnShop: document.getElementById('btn-shop'),
+                    btnSound: document.getElementById('btn-sound'),
+                    btnTurbo: document.getElementById('btn-turbo'),
+                    btnRestartTop: document.getElementById('btn-restart-top'),
+                    invList: document.getElementById('inv-list'),
+                    comboCount: document.getElementById('combo-count'),
+                    totalSpins: document.getElementById('total-spins'),
+                    shopModal: document.getElementById('shop-modal'),
+                    shopCoins: document.getElementById('shop-coins'),
+                    shopItemsGrid: document.getElementById('shop-items-grid'),
+                    btnReroll: document.getElementById('btn-reroll'),
+                    btnNextStage: document.getElementById('btn-next-stage'),
+                    btnCloseShop: document.getElementById('btn-close-shop'),
+                    celebOverlay: document.getElementById('celeb-overlay'),
+                    celebTitle: document.getElementById('celeb-title'),
+                    celebVal: document.getElementById('celeb-val'),
+                    celebSub: document.getElementById('celeb-sub'),
+                    gameoverModal: document.getElementById('gameover-modal'),
+                    goStats: document.getElementById('go-stats'),
+                    btnRetry: document.getElementById('btn-retry'),
+                    itemDetailModal: document.getElementById('item-detail-modal'),
+                    detailIcon: document.getElementById('detail-icon'),
+                    detailName: document.getElementById('detail-name'),
+                    detailDesc: document.getElementById('detail-desc'),
+                    detailCount: document.getElementById('detail-count'),
+                    btnCloseDetail: document.getElementById('btn-close-detail')
+                };
+
+                loadState();
+                buildReels();
+                bindEvents();
+                updateUI();
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+</body>
+</html>
