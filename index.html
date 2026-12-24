@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="ja" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>数独（Sudoku）</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* タップハイライト無効化とテキスト選択防止 */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            box-sizing: border-box;
+        }
+
+        body {
+            touch-action: manipulation;
+        }
+
+        /* 9x9盤面：常に正方形を維持 */
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            grid-template-rows: repeat(9, 1fr);
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            border: 3px solid #1e293b;
+        }
+
+        .dark .sudoku-grid {
+            border-color: #94a3b8;
+        }
+
+        .cell {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            cursor: pointer;
+            transition: background-color 0.1s ease;
+            overflow: hidden;
+        }
+
+        .dark .cell {
+            border-right-color: #334155;
+            border-bottom-color: #334155;
+        }
+
+        /* 3x3ブロックの太線（縦） */
+        .cell:nth-child(3n) {
+            border-right: 2px solid #1e293b;
+        }
+        .dark .cell:nth-child(3n) {
+            border-right-color: #94a3b8;
+        }
+        .cell:nth-child(9n) {
+            border-right: none;
+        }
+
+        /* 3x3ブロックの太線（横） */
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid #1e293b;
+        }
+        .dark .cell:nth-child(n+19):nth-child(-n+27),
+        .dark .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom-color: #94a3b8;
+        }
+        .cell:nth-child(n+73):nth-child(-n+81) {
+            border-bottom: none;
+        }
+
+        /* マス内の3x3メモグリッド */
+        .memo-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            width: 100%;
+            height: 100%;
+            padding: 1px;
+            pointer-events: none;
+        }
+        .memo-num {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(0.45rem, 2.2vw, 0.7rem);
+            line-height: 1;
+            font-weight: 600;
+        }
+
+        /* 数字入力時のポップアニメーション */
+        @keyframes popIn {
+            0% { transform: scale(0.7); opacity: 0.5; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.14s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* モーダル表示アニメーション */
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.94); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-enter {
+            animation: modalFadeIn 0.2s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col items-center py-3 px-2 sm:px-4 transition-colors duration-200">
+
+    <!-- メインコンテナ -->
+    <div class="w-full max-w-md flex flex-col gap-3 flex-1">
+        
+        <!-- ヘッダー：タイトル、セーブ、ミス判定、ダークモード -->
+        <header class="flex items-center justify-between px-1">
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
+                数独
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">Sudoku</span>
+            </h1>
+
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- セーブ・ロードモーダルを開く -->
+                <button id="open-save-modal-btn" type="button" title="セーブ・ロード"
+                    class="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm">
+                    <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
+                    </svg>
+                    <span>セーブ</span>
+                </button>
+
+                <!-- ミス判定ON/OFF -->
+                <button id="toggle-mistake-check" type="button" title="ミス判定のON/OFF"
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-sm">
+                    <span id="mistake-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>ミス判定</span>
+                </button>
+
+                <!-- ダークモード切替 -->
+                <button id="theme-toggle" type="button" aria-label="ダークモード切替"
+                    class="p-2 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-sm">
+                    <!-- 太陽アイコン（ダークモード時表示） -->
+                    <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                    </svg>
+                    <!-- 月アイコン（ライトモード時表示） -->
+                    <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 難易度選択 & 新しい問題バー -->
+        <div class="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="flex flex-1 gap-1" id="difficulty-buttons">
+                <button data-diff="easy" type="button" class="diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all">初級</button>
+                <button data-diff="medium" type="button" class="diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all">中級</button>
+                <button data-diff="hard" type="button" class="diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all">上級</button>
+            </div>
+            <button id="new-game-btn" type="button"
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white transition-all shadow-sm whitespace-nowrap">
+                新しい問題
+            </button>
+        </div>
+
+        <!-- ステータスバー：ミス回数、難易度、オートセーブ通知、タイマー -->
+        <div class="flex items-center justify-between px-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400">
+            <div class="flex items-center gap-3">
+                <span id="mistake-counter-wrap">ミス: <strong id="mistake-count" class="text-slate-800 dark:text-slate-100">0</strong></span>
+                <span id="difficulty-label" class="text-indigo-600 dark:text-indigo-400 font-semibold">中級</span>
+                <span id="autosave-indicator" class="hidden sm:inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 opacity-0 transition-opacity duration-300">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>保存済
+                </span>
+            </div>
+            
+            <button id="pause-btn" type="button" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors">
+                <span id="timer-display" class="font-mono text-sm font-semibold text-slate-800 dark:text-slate-100">00:00</span>
+                <svg id="icon-pause" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                </svg>
+                <svg id="icon-play" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- 数独盤面ラッパー -->
+        <div class="relative w-full rounded-xl overflow-hidden shadow-md bg-white dark:bg-slate-800">
+            <!-- 問題生成中オーバーレイ -->
+            <div id="loading-overlay" class="absolute inset-0 z-20 bg-white/85 dark:bg-slate-900/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2 hidden">
+                <div class="w-7 h-7 border-indigo-600 border-t-transparent rounded-full animate-spin" style="border-width: 3px;"></div>
+                <span class="text-xs font-medium text-slate-600 dark:text-slate-300">問題を作成中...</span>
+            </div>
+
+            <!-- 一時停止オーバーレイ -->
+            <div id="pause-overlay" class="absolute inset-0 z-10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex flex-col items-center justify-center gap-4 hidden">
+                <div class="w-12 h-12 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                </div>
+                <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">一時停止中</p>
+                <button id="resume-btn" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-all active:scale-95">
+                    再開する
+                </button>
+            </div>
+
+            <!-- 9x9 グリッド（JSで81マスを生成） -->
+            <div id="board" class="sudoku-grid bg-white dark:bg-slate-800"></div>
+        </div>
+
+        <!-- 操作ツールバー：元に戻す、消去、メモ、ヒント -->
+        <div class="grid grid-cols-4 gap-2 pt-1">
+            <button id="btn-undo" type="button" class="flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all shadow-sm disabled:opacity-40 disabled:pointer-events-none">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
+                </svg>
+                <span class="text-[11px] font-medium">元に戻す</span>
+            </button>
+
+            <button id="btn-erase" type="button" class="flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all shadow-sm">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+                <span class="text-[11px] font-medium">消去</span>
+            </button>
+
+            <button id="btn-memo" type="button" class="relative flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all shadow-sm">
+                <span id="memo-badge" class="absolute top-1.5 right-1.5 text-[9px] font-bold px-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400">OFF</span>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                </svg>
+                <span class="text-[11px] font-medium">メモ</span>
+            </button>
+
+            <button id="btn-hint" type="button" class="flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all shadow-sm">
+                <svg class="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                </svg>
+                <span class="text-[11px] font-medium">ヒント</span>
+            </button>
+        </div>
+
+        <!-- 数字パッド (1-9) -->
+        <div id="numpad" class="grid grid-cols-9 gap-1 sm:gap-1.5 pt-1 pb-2"></div>
+
+        <!-- PC向け簡易操作ガイド -->
+        <p class="hidden sm:block text-center text-[11px] text-slate-400 dark:text-slate-500 pb-1">
+            PC操作: 矢印キー移動 / 1〜9入力 / Mでメモ切替 / Backspace消去 / Ctrl+Z元に戻す
+        </p>
+
+        <!-- トースト通知 -->
+        <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 text-xs font-semibold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"></div>
+    </div>
+
+    <!-- クリア祝福モーダル -->
+    <div id="win-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="modal-enter w-full max-w-xs bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center flex flex-col items-center gap-4">
+            <div class="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl">
+                🎉
+            </div>
+            <div>
+                <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100">クリアおめでとう！</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">すべてのマスを正しく埋めました</p>
+            </div>
+
+            <div class="w-full grid grid-cols-3 gap-2 bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
+                <div class="flex flex-col">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400">難易度</span>
+                    <span id="win-diff" class="text-sm font-bold text-indigo-600 dark:text-indigo-400">中級</span>
+                </div>
+                <div class="flex flex-col border-x border-slate-200 dark:border-slate-700">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400">タイム</span>
+                    <span id="win-time" class="text-sm font-bold font-mono">00:00</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-[10px] text-slate-500 dark:text-slate-400">ミス</span>
+                    <span id="win-mistakes" class="text-sm font-bold">0回</span>
+                </div>
+            </div>
+
+            <button id="play-again-btn" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md active:scale-95 transition-all">
+                もう一度遊ぶ
+            </button>
+        </div>
+    </div>
+
+    <!-- セーブ・ロードスロットモーダル -->
+    <div id="save-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="modal-enter w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">セーブ / ロード</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">進行中の盤面を最大3つまで保存できます</p>
+                    </div>
+                </div>
+                <button id="close-save-modal-btn" type="button" aria-label="閉じる"
+                    class="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div id="save-slots-container" class="flex flex-col gap-2.5"></div>
+
+            <p class="text-[10px] text-center text-slate-400 dark:text-slate-500">
+                ※ プレイ中の盤面はオートセーブにより自動保存されます
+            </p>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 数独（Sudoku）ゲームロジック & UIコントローラー
+         */
+        (() => {
+            'use strict';
+
+            // --- 難易度設定 ---
+            const DIFFICULTY_MAP = {
+                easy: { label: '初級', removeCount: 36 },
+                medium: { label: '中級', removeCount: 46 },
+                hard: { label: '上級', removeCount: 54 }
+            };
+
+            // --- localStorage キー ---
+            const STORAGE_KEYS = {
+                autosave: 'sudoku_autosave_v2',
+                slots: 'sudoku_manual_slots_v2',
+                settings: 'sudoku_settings_v2',
+                theme: 'sudoku-theme'
+            };
+
+            // --- ゲーム状態 ---
+            const state = {
+                solution: [],       // 9x9 正解盤面
+                puzzle: [],         // 9x9 初期問題（0 = 空マス）
+                board: [],          // 9x9 現在の盤面（0 = 空マス）
+                memos: [],          // 9x9 メモ用Set
+                history: [],        // Undo履歴
+                selected: null,     // { r, c } または null
+                difficulty: 'medium',
+                isMemoMode: false,
+                checkMistakes: true,
+                mistakes: 0,
+                seconds: 0,
+                timerId: null,
+                isPaused: false,
+                isWon: false
+            };
+
+            // DOM参照を保持するオブジェクト
+            let dom = {};
+
+            // --- 汎用ユーティリティ ---
+            function createEmpty9x9() {
+                return Array.from({ length: 9 }, () => Array(9).fill(0));
+            }
+
+            function createEmptyMemos() {
+                return Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
+            }
+
+            function cloneBoard(b) {
+                return b.map(row => [...row]);
+            }
+
+            function shuffle(arr) {
+                for (let i = arr.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [arr[i], arr[j]] = [arr[j], arr[i]];
+                }
+                return arr;
+            }
+
+            function isValid9x9(grid) {
+                if (!Array.isArray(grid) || grid.length !== 9) return false;
+                return grid.every(row =>
+                    Array.isArray(row) &&
+                    row.length === 9 &&
+                    row.every(val => Number.isInteger(val) && val >= 0 && val <= 9)
+                );
+            }
+
+            // --- 数独生成ロジック（一意解保証） ---
+            function isValidPlacement(grid, row, col, num) {
+                for (let i = 0; i < 9; i++) {
+                    if (grid[row][i] === num || grid[i][col] === num) return false;
+                }
+                const boxRow = Math.floor(row / 3) * 3;
+                const boxCol = Math.floor(col / 3) * 3;
+                for (let r = boxRow; r < boxRow + 3; r++) {
+                    for (let c = boxCol; c < boxCol + 3; c++) {
+                        if (grid[r][c] === num) return false;
+                    }
+                }
+                return true;
+            }
+
+            function fillGrid(grid) {
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        if (grid[r][c] === 0) {
+                            const nums = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+                            for (const n of nums) {
+                                if (isValidPlacement(grid, r, c, n)) {
+                                    grid[r][c] = n;
+                                    if (fillGrid(grid)) return true;
+                                    grid[r][c] = 0;
+                                }
+                            }
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            function countSolutions(grid, limit = 2) {
+                let count = 0;
+                function solve() {
+                    if (count >= limit) return;
+                    let bestR = -1;
+                    let bestC = -1;
+                    let bestCandidates = null;
+
+                    for (let r = 0; r < 9; r++) {
+                        for (let c = 0; c < 9; c++) {
+                            if (grid[r][c] === 0) {
+                                const cands = [];
+                                for (let n = 1; n <= 9; n++) {
+                                    if (isValidPlacement(grid, r, c, n)) cands.push(n);
+                                }
+                                if (cands.length === 0) return;
+                                if (!bestCandidates || cands.length < bestCandidates.length) {
+                                    bestR = r;
+                                    bestC = c;
+                                    bestCandidates = cands;
+                                    if (cands.length === 1) break;
+                                }
+                            }
+                        }
+                        if (bestCandidates && bestCandidates.length === 1) break;
+                    }
+
+                    if (bestR === -1) {
+                        count++;
+                        return;
+                    }
+
+                    for (const n of bestCandidates) {
+                        grid[bestR][bestC] = n;
+                        solve();
+                        grid[bestR][bestC] = 0;
+                        if (count >= limit) return;
+                    }
+                }
+                solve();
+                return count;
+            }
+
+            function generateSudoku(difficulty) {
+                const solution = createEmpty9x9();
+                fillGrid(solution);
+
+                const puzzle = cloneBoard(solution);
+                const positions = [];
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        positions.push([r, c]);
+                    }
+                }
+                shuffle(positions);
+
+                const targetRemove = DIFFICULTY_MAP[difficulty]?.removeCount || 46;
+                let removed = 0;
+
+                for (const [r, c] of positions) {
+                    if (removed >= targetRemove) break;
+                    const backup = puzzle[r][c];
+                    puzzle[r][c] = 0;
+
+                    const copy = cloneBoard(puzzle);
+                    if (countSolutions(copy, 2) !== 1) {
+                        puzzle[r][c] = backup;
+                    } else {
+                        removed++;
+                    }
+                }
+
+                return { solution, puzzle };
+            }
+
+            // --- トースト通知 ---
+            let toastTimer = null;
+            function showToast(msg) {
+                if (!dom.toast) return;
+                dom.toast.textContent = msg;
+                dom.toast.classList.remove('opacity-0');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    dom.toast.classList.add('opacity-0');
+                }, 1800);
+            }
+
+            // --- セーブ / ロード処理 ---
+            function serializeGameState() {
+                return {
+                    version: 2,
+                    savedAt: Date.now(),
+                    solution: cloneBoard(state.solution),
+                    puzzle: cloneBoard(state.puzzle),
+                    board: cloneBoard(state.board),
+                    memos: state.memos.map(row => row.map(s => Array.from(s))),
+                    history: state.history.map(h => ({
+                        r: h.r,
+                        c: h.c,
+                        prevVal: h.prevVal,
+                        prevMemo: Array.from(h.prevMemo)
+                    })),
+                    difficulty: state.difficulty,
+                    mistakes: state.mistakes,
+                    seconds: state.seconds,
+                    checkMistakes: state.checkMistakes
+                };
+            }
+
+            function deserializeGameState(data) {
+                if (!data || typeof data !== 'object') return false;
+                if (!isValid9x9(data.solution) || !isValid9x9(data.puzzle) || !isValid9x9(data.board)) {
+                    return false;
+                }
+
+                state.solution = cloneBoard(data.solution);
+                state.puzzle = cloneBoard(data.puzzle);
+                state.board = cloneBoard(data.board);
+
+                state.memos = Array.from({ length: 9 }, (_, r) =>
+                    Array.from({ length: 9 }, (_, c) => {
+                        const rawCell = data.memos && data.memos[r] && Array.isArray(data.memos[r][c])
+                            ? data.memos[r][c]
+                            : [];
+                        return new Set(rawCell.filter(n => Number.isInteger(n) && n >= 1 && n <= 9));
+                    })
+                );
+
+                state.history = Array.isArray(data.history)
+                    ? data.history
+                        .filter(h => h && Number.isInteger(h.r) && Number.isInteger(h.c) && h.r >= 0 && h.r < 9 && h.c >= 0 && h.c < 9)
+                        .map(h => ({
+                            r: h.r,
+                            c: h.c,
+                            prevVal: Number.isInteger(h.prevVal) && h.prevVal >= 0 && h.prevVal <= 9 ? h.prevVal : 0,
+                            prevMemo: new Set(Array.isArray(h.prevMemo) ? h.prevMemo.filter(n => Number.isInteger(n) && n >= 1 && n <= 9) : [])
+                        }))
+                    : [];
+
+                state.difficulty = DIFFICULTY_MAP[data.difficulty] ? data.difficulty : 'medium';
+                state.mistakes = typeof data.mistakes === 'number' && data.mistakes >= 0 ? data.mistakes : 0;
+                state.seconds = typeof data.seconds === 'number' && data.seconds >= 0 ? data.seconds : 0;
+                if (typeof data.checkMistakes === 'boolean') {
+                    state.checkMistakes = data.checkMistakes;
+                }
+                state.selected = null;
+                state.isPaused = false;
+                state.isWon = false;
+
+                updateDifficultyUI();
+                updateMistakeToggleUI();
+                dom.pauseOverlay.classList.add('hidden');
+                dom.iconPause.classList.remove('hidden');
+                dom.iconPlay.classList.add('hidden');
+                dom.winModal.classList.add('hidden');
+                dom.timerDisplay.textContent = formatTime(state.seconds);
+                dom.mistakeCount.textContent = String(state.mistakes);
+                dom.difficultyLabel.textContent = DIFFICULTY_MAP[state.difficulty].label;
+
+                renderBoard();
+                renderNumpad();
+                updateUndoButton();
+                startTimer();
+                return true;
+            }
+
+            let indicatorTimer = null;
+            function flashAutosaveIndicator() {
+                if (!dom.autosaveIndicator) return;
+                dom.autosaveIndicator.classList.remove('opacity-0');
+                clearTimeout(indicatorTimer);
+                indicatorTimer = setTimeout(() => {
+                    dom.autosaveIndicator.classList.add('opacity-0');
+                }, 1200);
+            }
+
+            function saveAutoSave(showIndicator = false) {
+                if (state.isWon || !isValid9x9(state.board)) return;
+                try {
+                    localStorage.setItem(STORAGE_KEYS.autosave, JSON.stringify(serializeGameState()));
+                    if (showIndicator) flashAutosaveIndicator();
+                } catch (err) {
+                    // ストレージ容量超過やプライベートモード時は無視して続行
+                }
+            }
+
+            function clearAutoSave() {
+                try {
+                    localStorage.removeItem(STORAGE_KEYS.autosave);
+                } catch (err) {}
+            }
+
+            function loadAutoSave() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEYS.autosave);
+                    if (!raw) return null;
+                    const parsed = JSON.parse(raw);
+                    if (!parsed || !isValid9x9(parsed.board) || !isValid9x9(parsed.solution) || !isValid9x9(parsed.puzzle)) {
+                        return null;
+                    }
+                    return parsed;
+                } catch (err) {
+                    return null;
+                }
+            }
+
+            function saveSettings() {
+                try {
+                    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify({
+                        checkMistakes: state.checkMistakes
+                    }));
+                } catch (err) {}
+            }
+
+            function loadSettings() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEYS.settings);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed.checkMistakes === 'boolean') {
+                        state.checkMistakes = parsed.checkMistakes;
+                    }
+                } catch (err) {}
+            }
+
+            function getManualSlots() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEYS.slots);
+                    if (!raw) return [null, null, null];
+                    const parsed = JSON.parse(raw);
+                    if (!Array.isArray(parsed)) return [null, null, null];
+                    return [0, 1, 2].map(i => {
+                        const s = parsed[i];
+                        if (s && isValid9x9(s.board) && isValid9x9(s.solution) && isValid9x9(s.puzzle)) {
+                            return s;
+                        }
+                        return null;
+                    });
+                } catch (err) {
+                    return [null, null, null];
+                }
+            }
+
+            function setManualSlots(slots) {
+                try {
+                    localStorage.setItem(STORAGE_KEYS.slots, JSON.stringify(slots));
+                    return true;
+                } catch (err) {
+                    showToast('保存に失敗しました');
+                    return false;
+                }
+            }
+
+            function getFilledCount(board) {
+                let count = 0;
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        if (board[r][c] !== 0) count++;
+                    }
+                }
+                return count;
+            }
+
+            function formatTimestamp(ts) {
+                const d = new Date(ts);
+                if (Number.isNaN(d.getTime())) return '';
+                const mm = String(d.getMonth() + 1).padStart(2, '0');
+                const dd = String(d.getDate()).padStart(2, '0');
+                const hh = String(d.getHours()).padStart(2, '0');
+                const min = String(d.getMinutes()).padStart(2, '0');
+                return `${mm}/${dd} ${hh}:${min}`;
+            }
+
+            function renderSaveSlots() {
+                const slots = getManualSlots();
+                dom.saveSlotsContainer.innerHTML = '';
+
+                slots.forEach((slotData, idx) => {
+                    const slotNum = idx + 1;
+                    const card = document.createElement('div');
+                    card.className = 'rounded-xl p-3 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col gap-2.5';
+
+                    if (slotData) {
+                        const filled = getFilledCount(slotData.board);
+                        const pct = Math.round((filled / 81) * 100);
+                        const diffLabel = DIFFICULTY_MAP[slotData.difficulty]?.label || '中級';
+                        const timeStr = formatTime(slotData.seconds || 0);
+                        const dateStr = slotData.savedAt ? formatTimestamp(slotData.savedAt) : '';
+
+                        card.innerHTML = `
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100">スロット ${slotNum}</span>
+                                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">${diffLabel}</span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">
+                                        <span>進捗: <strong class="text-slate-700 dark:text-slate-200">${pct}%</strong> (${filled}/81)</span>
+                                        <span>・</span>
+                                        <span class="font-mono">${timeStr}</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">保存日時: ${dateStr}</div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <button data-action="save" data-slot="${idx}" type="button" class="slot-btn py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white active:scale-95 transition-all">上書き</button>
+                                <button data-action="load" data-slot="${idx}" type="button" class="slot-btn py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all">読込</button>
+                                <button data-action="delete" data-slot="${idx}" type="button" class="slot-btn py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 active:scale-95 transition-all">削除</button>
+                            </div>
+                        `;
+                    } else {
+                        card.innerHTML = `
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <span class="text-xs font-bold text-slate-700 dark:text-slate-200">スロット ${slotNum}</span>
+                                    <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">空きスロット</p>
+                                </div>
+                                <button data-action="save" data-slot="${idx}" type="button" class="slot-btn px-4 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white active:scale-95 transition-all">保存</button>
+                            </div>
+                        `;
+                    }
+
+                    dom.saveSlotsContainer.appendChild(card);
+                });
+
+                dom.saveSlotsContainer.querySelectorAll('.slot-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const action = btn.dataset.action;
+                        const idx = parseInt(btn.dataset.slot, 10);
+                        handleSlotAction(action, idx);
+                    });
+                });
+            }
+
+            function handleSlotAction(action, idx) {
+                const slots = getManualSlots();
+                const slotNum = idx + 1;
+
+                if (action === 'save') {
+                    if (state.isWon) {
+                        showToast('クリア済みの盤面は保存できません');
+                        return;
+                    }
+                    slots[idx] = serializeGameState();
+                    if (setManualSlots(slots)) {
+                        renderSaveSlots();
+                        showToast(`スロット${slotNum}に保存しました`);
+                    }
+                } else if (action === 'load') {
+                    const data = slots[idx];
+                    if (!data) return;
+                    if (deserializeGameState(data)) {
+                        saveAutoSave(false);
+                        closeSaveModal();
+                        showToast(`スロット${slotNum}を読み込みました`);
+                    } else {
+                        showToast('データの読み込みに失敗しました');
+                    }
+                } else if (action === 'delete') {
+                    slots[idx] = null;
+                    if (setManualSlots(slots)) {
+                        renderSaveSlots();
+                        showToast(`スロット${slotNum}を削除しました`);
+                    }
+                }
+            }
+
+            function openSaveModal() {
+                if (!state.isPaused && !state.isWon) {
+                    saveAutoSave(false);
+                }
+                renderSaveSlots();
+                dom.saveModal.classList.remove('hidden');
+            }
+
+            function closeSaveModal() {
+                dom.saveModal.classList.add('hidden');
+            }
+
+            // --- UI更新ヘルパー ---
+            function updateMistakeToggleUI() {
+                dom.mistakeDot.className = state.checkMistakes
+                    ? 'w-2 h-2 rounded-full bg-emerald-500'
+                    : 'w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600';
+                dom.mistakeCounterWrap.classList.toggle('opacity-40', !state.checkMistakes);
+            }
+
+            function formatTime(sec) {
+                const sTotal = Math.max(0, Math.floor(sec));
+                const m = String(Math.floor(sTotal / 60)).padStart(2, '0');
+                const s = String(sTotal % 60).padStart(2, '0');
+                return `${m}:${s}`;
+            }
+
+            function startTimer() {
+                stopTimer();
+                state.timerId = setInterval(() => {
+                    if (!state.isPaused && !state.isWon) {
+                        state.seconds++;
+                        dom.timerDisplay.textContent = formatTime(state.seconds);
+                        if (state.seconds % 5 === 0) {
+                            saveAutoSave(false);
+                        }
+                    }
+                }, 1000);
+            }
+
+            function stopTimer() {
+                if (state.timerId) {
+                    clearInterval(state.timerId);
+                    state.timerId = null;
+                }
+            }
+
+            function togglePause() {
+                if (state.isWon) return;
+                state.isPaused = !state.isPaused;
+                dom.pauseOverlay.classList.toggle('hidden', !state.isPaused);
+                dom.iconPause.classList.toggle('hidden', state.isPaused);
+                dom.iconPlay.classList.toggle('hidden', !state.isPaused);
+            }
+
+            // --- 新規ゲーム開始 ---
+            function startNewGame(diff = state.difficulty) {
+                state.difficulty = DIFFICULTY_MAP[diff] ? diff : 'medium';
+                updateDifficultyUI();
+                dom.loadingOverlay.classList.remove('hidden');
+                dom.winModal.classList.add('hidden');
+                clearAutoSave();
+
+                setTimeout(() => {
+                    const { solution, puzzle } = generateSudoku(state.difficulty);
+                    state.solution = solution;
+                    state.puzzle = puzzle;
+                    state.board = cloneBoard(puzzle);
+                    state.memos = createEmptyMemos();
+                    state.history = [];
+                    state.selected = null;
+                    state.mistakes = 0;
+                    state.seconds = 0;
+                    state.isPaused = false;
+                    state.isWon = false;
+
+                    dom.pauseOverlay.classList.add('hidden');
+                    dom.iconPause.classList.remove('hidden');
+                    dom.iconPlay.classList.add('hidden');
+                    dom.timerDisplay.textContent = '00:00';
+                    dom.mistakeCount.textContent = '0';
+                    dom.difficultyLabel.textContent = DIFFICULTY_MAP[state.difficulty].label;
+
+                    dom.loadingOverlay.classList.add('hidden');
+                    renderBoard();
+                    renderNumpad();
+                    updateUndoButton();
+                    startTimer();
+                    saveAutoSave(false);
+                }, 30);
+            }
+
+            // --- 静的DOM構築（81マス & 1〜9パッド） ---
+            function buildBoardDOM() {
+                dom.board.innerHTML = '';
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'cell text-lg sm:text-2xl font-medium bg-white dark:bg-slate-800';
+                        cell.dataset.r = String(r);
+                        cell.dataset.c = String(c);
+                        cell.addEventListener('click', () => handleCellClick(r, c));
+                        dom.board.appendChild(cell);
+                    }
+                }
+            }
+
+            function buildNumpadDOM() {
+                dom.numpad.innerHTML = '';
+                for (let n = 1; n <= 9; n++) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.dataset.num = String(n);
+                    btn.className = 'num-btn flex flex-col items-center justify-center py-2.5 sm:py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:bg-indigo-50 dark:hover:bg-slate-800 active:scale-95 transition-all';
+                    btn.innerHTML = `
+                        <span class="text-lg sm:text-xl font-bold leading-none text-indigo-700 dark:text-indigo-400">${n}</span>
+                        <span class="remain-count text-[9px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 leading-none">9</span>
+                    `;
+                    btn.addEventListener('click', () => handleNumberInput(n));
+                    dom.numpad.appendChild(btn);
+                }
+            }
+
+            // --- 盤面レンダリング ---
+            function renderBoard(animatedCell = null) {
+                if (!dom.board || dom.board.children.length !== 81) return;
+                if (!isValid9x9(state.board) || !isValid9x9(state.puzzle) || !isValid9x9(state.solution)) return;
+
+                const sel = state.selected;
+                const selVal = sel ? state.board[sel.r][sel.c] : 0;
+                const cells = dom.board.children;
+
+                for (let i = 0; i < 81; i++) {
+                    const r = Math.floor(i / 9);
+                    const c = i % 9;
+                    const cell = cells[i];
+                    const val = state.board[r][c];
+                    const isClue = state.puzzle[r][c] !== 0;
+                    const isMistake = state.checkMistakes && !isClue && val !== 0 && val !== state.solution[r][c];
+
+                    let bgClass = 'bg-white dark:bg-slate-800';
+                    if (sel) {
+                        const isSameCell = (sel.r === r && sel.c === c);
+                        const isSameRowCol = (sel.r === r || sel.c === c);
+                        const isSameBox = (Math.floor(sel.r / 3) === Math.floor(r / 3) && Math.floor(sel.c / 3) === Math.floor(c / 3));
+                        const isSameNum = (selVal !== 0 && val === selVal);
+
+                        if (isSameCell) {
+                            bgClass = 'bg-indigo-200 dark:bg-indigo-900/80';
+                        } else if (isSameNum) {
+                            bgClass = 'bg-indigo-100 dark:bg-indigo-900/40';
+                        } else if (isSameRowCol || isSameBox) {
+                            bgClass = 'bg-slate-100 dark:bg-slate-700/50';
+                        }
+                    }
+
+                    if (isMistake) {
+                        bgClass = (sel && sel.r === r && sel.c === c)
+                            ? 'bg-rose-200 dark:bg-rose-900/80'
+                            : 'bg-rose-100 dark:bg-rose-900/40';
+                    }
+
+                    let textClass = '';
+                    if (isClue) {
+                        textClass = 'text-slate-900 dark:text-slate-100 font-bold';
+                    } else if (isMistake) {
+                        textClass = 'text-rose-600 dark:text-rose-400 font-semibold';
+                    } else {
+                        textClass = 'text-indigo-600 dark:text-indigo-400 font-semibold';
+                    }
+
+                    cell.className = `cell text-lg sm:text-2xl ${bgClass} ${textClass}`;
+
+                    if (val !== 0) {
+                        const popClass = (animatedCell && animatedCell.r === r && animatedCell.c === c) ? 'animate-pop' : '';
+                        cell.innerHTML = `<span class="${popClass}">${val}</span>`;
+                    } else if (state.memos[r] && state.memos[r][c] && state.memos[r][c].size > 0) {
+                        let memoHTML = '<div class="memo-grid">';
+                        for (let n = 1; n <= 9; n++) {
+                            const has = state.memos[r][c].has(n);
+                            const highlightMemo = (has && selVal === n)
+                                ? 'text-indigo-600 dark:text-indigo-300 font-bold'
+                                : 'text-slate-500 dark:text-slate-400';
+                            memoHTML += `<span class="memo-num ${highlightMemo}">${has ? n : ''}</span>`;
+                        }
+                        memoHTML += '</div>';
+                        cell.innerHTML = memoHTML;
+                    } else {
+                        cell.innerHTML = '';
+                    }
+                }
+            }
+
+            function renderNumpad() {
+                if (!isValid9x9(state.board)) return;
+                const counts = Array(10).fill(0);
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        const v = state.board[r][c];
+                        if (v >= 1 && v <= 9) counts[v]++;
+                    }
+                }
+
+                dom.numpad.querySelectorAll('.num-btn').forEach(btn => {
+                    const n = parseInt(btn.dataset.num, 10);
+                    const remaining = 9 - counts[n];
+                    const remEl = btn.querySelector('.remain-count');
+                    if (remEl) {
+                        remEl.textContent = remaining > 0 ? String(remaining) : '✓';
+                    }
+                    btn.classList.toggle('opacity-40', remaining <= 0);
+                });
+            }
+
+            function updateDifficultyUI() {
+                document.querySelectorAll('.diff-btn').forEach(btn => {
+                    const active = btn.dataset.diff === state.difficulty;
+                    if (active) {
+                        btn.className = 'diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300 shadow-sm';
+                    } else {
+                        btn.className = 'diff-btn flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800';
+                    }
+                });
+            }
+
+            function updateMemoUI() {
+                if (state.isMemoMode) {
+                    dom.memoBtn.classList.add('ring-2', 'ring-indigo-500', 'text-indigo-600', 'dark:text-indigo-400', 'bg-indigo-50', 'dark:bg-indigo-950/60');
+                    dom.memoBadge.textContent = 'ON';
+                    dom.memoBadge.className = 'absolute top-1.5 right-1.5 text-[9px] font-bold px-1 rounded bg-indigo-600 text-white';
+                } else {
+                    dom.memoBtn.classList.remove('ring-2', 'ring-indigo-500', 'text-indigo-600', 'dark:text-indigo-400', 'bg-indigo-50', 'dark:bg-indigo-950/60');
+                    dom.memoBadge.textContent = 'OFF';
+                    dom.memoBadge.className = 'absolute top-1.5 right-1.5 text-[9px] font-bold px-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400';
+                }
+            }
+
+            function updateUndoButton() {
+                dom.undoBtn.disabled = state.history.length === 0;
+            }
+
+            // --- 入力・操作ハンドラ ---
+            function handleCellClick(r, c) {
+                if (state.isPaused || state.isWon) return;
+                state.selected = { r, c };
+                renderBoard();
+            }
+
+            function pushHistory(r, c) {
+                state.history.push({
+                    r,
+                    c,
+                    prevVal: state.board[r][c],
+                    prevMemo: new Set(state.memos[r][c])
+                });
+                if (state.history.length > 200) {
+                    state.history.shift();
+                }
+                updateUndoButton();
+            }
+
+            function removeRelatedMemos(r, c, num) {
+                const boxRow = Math.floor(r / 3) * 3;
+                const boxCol = Math.floor(c / 3) * 3;
+                for (let i = 0; i < 9; i++) {
+                    state.memos[r][i].delete(num);
+                    state.memos[i][c].delete(num);
+                }
+                for (let rr = boxRow; rr < boxRow + 3; rr++) {
+                    for (let cc = boxCol; cc < boxCol + 3; cc++) {
+                        state.memos[rr][cc].delete(num);
+                    }
+                }
+            }
+
+            function handleNumberInput(num) {
+                if (state.isPaused || state.isWon) return;
+                if (!state.selected) {
+                    showToast('先にマスを選択してください');
+                    return;
+                }
+                const { r, c } = state.selected;
+                if (state.puzzle[r][c] !== 0) return;
+
+                if (state.isMemoMode) {
+                    if (state.board[r][c] !== 0) return;
+                    pushHistory(r, c);
+                    if (state.memos[r][c].has(num)) {
+                        state.memos[r][c].delete(num);
+                    } else {
+                        state.memos[r][c].add(num);
+                    }
+                    renderBoard();
+                    saveAutoSave(true);
+                } else {
+                    if (state.board[r][c] === num) {
+                        handleErase();
+                        return;
+                    }
+                    pushHistory(r, c);
+                    state.board[r][c] = num;
+                    state.memos[r][c].clear();
+
+                    if (num !== state.solution[r][c]) {
+                        if (state.checkMistakes) {
+                            state.mistakes++;
+                            dom.mistakeCount.textContent = String(state.mistakes);
+                        }
+                    } else {
+                        removeRelatedMemos(r, c, num);
+                    }
+
+                    renderBoard({ r, c });
+                    renderNumpad();
+                    saveAutoSave(true);
+                    checkWin();
+                }
+            }
+
+            function handleErase() {
+                if (state.isPaused || state.isWon || !state.selected) return;
+                const { r, c } = state.selected;
+                if (state.puzzle[r][c] !== 0) return;
+                if (state.board[r][c] === 0 && state.memos[r][c].size === 0) return;
+
+                pushHistory(r, c);
+                state.board[r][c] = 0;
+                state.memos[r][c].clear();
+                renderBoard();
+                renderNumpad();
+                saveAutoSave(true);
+            }
+
+            function handleUndo() {
+                if (state.isPaused || state.isWon || state.history.length === 0) return;
+                const last = state.history.pop();
+                state.board[last.r][last.c] = last.prevVal;
+                state.memos[last.r][last.c] = last.prevMemo;
+                state.selected = { r: last.r, c: last.c };
+                updateUndoButton();
+                renderBoard();
+                renderNumpad();
+                saveAutoSave(true);
+            }
+
+            function handleHint() {
+                if (state.isPaused || state.isWon) return;
+                let target = state.selected;
+
+                if (!target || state.board[target.r][target.c] === state.solution[target.r][target.c]) {
+                    let found = null;
+                    for (let r = 0; r < 9; r++) {
+                        for (let c = 0; c < 9; c++) {
+                            if (state.board[r][c] !== state.solution[r][c]) {
+                                found = { r, c };
+                                break;
+                            }
+                        }
+                        if (found) break;
+                    }
+                    if (!found) return;
+                    target = found;
+                    state.selected = target;
+                }
+
+                const { r, c } = target;
+                const correctNum = state.solution[r][c];
+                pushHistory(r, c);
+                state.board[r][c] = correctNum;
+                state.memos[r][c].clear();
+                removeRelatedMemos(r, c, correctNum);
+
+                renderBoard({ r, c });
+                renderNumpad();
+                saveAutoSave(true);
+                showToast(`ヒント: ${correctNum} を入力しました`);
+                checkWin();
+            }
+
+            function checkWin() {
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        if (state.board[r][c] !== state.solution[r][c]) {
+                            return;
+                        }
+                    }
+                }
+
+                state.isWon = true;
+                stopTimer();
+                clearAutoSave();
+                document.getElementById('win-diff').textContent = DIFFICULTY_MAP[state.difficulty].label;
+                document.getElementById('win-time').textContent = formatTime(state.seconds);
+                document.getElementById('win-mistakes').textContent = `${state.mistakes}回`;
+                setTimeout(() => {
+                    dom.winModal.classList.remove('hidden');
+                }, 250);
+            }
+
+            // --- テーマ初期化 ---
+            function initTheme() {
+                try {
+                    const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
+                    if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                        document.documentElement.classList.add('dark');
+                    } else {
+                        document.documentElement.classList.remove('dark');
+                    }
+                } catch (err) {}
+            }
+
+            // --- イベント登録 ---
+            function bindEvents() {
+                document.querySelectorAll('.diff-btn').forEach(btn => {
+                    btn.addEventListener('click', () => startNewGame(btn.dataset.diff));
+                });
+
+                dom.newGameBtn.addEventListener('click', () => startNewGame(state.difficulty));
+                dom.playAgainBtn.addEventListener('click', () => startNewGame(state.difficulty));
+
+                dom.memoBtn.addEventListener('click', () => {
+                    state.isMemoMode = !state.isMemoMode;
+                    updateMemoUI();
+                });
+
+                dom.undoBtn.addEventListener('click', handleUndo);
+                dom.eraseBtn.addEventListener('click', handleErase);
+                dom.hintBtn.addEventListener('click', handleHint);
+                dom.pauseBtn.addEventListener('click', togglePause);
+                dom.resumeBtn.addEventListener('click', togglePause);
+
+                dom.mistakeToggleBtn.addEventListener('click', () => {
+                    state.checkMistakes = !state.checkMistakes;
+                    updateMistakeToggleUI();
+                    saveSettings();
+                    saveAutoSave(false);
+                    renderBoard();
+                    showToast(state.checkMistakes ? 'ミス判定をONにしました' : 'ミス判定をOFFにしました');
+                });
+
+                dom.openSaveModalBtn.addEventListener('click', openSaveModal);
+                dom.closeSaveModalBtn.addEventListener('click', closeSaveModal);
+                dom.saveModal.addEventListener('click', (e) => {
+                    if (e.target === dom.saveModal) closeSaveModal();
+                });
+
+                dom.themeToggle.addEventListener('click', () => {
+                    document.documentElement.classList.toggle('dark');
+                    try {
+                        localStorage.setItem(
+                            STORAGE_KEYS.theme,
+                            document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+                        );
+                    } catch (err) {}
+                });
+
+                // PCキーボード操作
+                window.addEventListener('keydown', (e) => {
+                    if (state.isPaused || state.isWon || !dom.saveModal.classList.contains('hidden')) return;
+
+                    if (e.key >= '1' && e.key <= '9') {
+                        handleNumberInput(parseInt(e.key, 10));
+                    } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+                        handleErase();
+                    } else if (e.key.toLowerCase() === 'm') {
+                        state.isMemoMode = !state.isMemoMode;
+                        updateMemoUI();
+                    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                        e.preventDefault();
+                        handleUndo();
+                    } else if (state.selected) {
+                        let { r, c } = state.selected;
+                        if (e.key === 'ArrowUp') r = (r + 8) % 9;
+                        else if (e.key === 'ArrowDown') r = (r + 1) % 9;
+                        else if (e.key === 'ArrowLeft') c = (c + 8) % 9;
+                        else if (e.key === 'ArrowRight') c = (c + 1) % 9;
+                        else return;
+                        e.preventDefault();
+                        state.selected = { r, c };
+                        renderBoard();
+                    }
+                });
+
+                // バックグラウンド移行・タブ終了時のオートセーブ
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden') {
+                        saveAutoSave(false);
+                    }
+                });
+                window.addEventListener('pagehide', () => {
+                    saveAutoSave(false);
+                });
+            }
+
+            // --- 初期化エントリポイント ---
+            function initApp() {
+                dom = {
+                    board: document.getElementById('board'),
+                    numpad: document.getElementById('numpad'),
+                    timerDisplay: document.getElementById('timer-display'),
+                    mistakeCount: document.getElementById('mistake-count'),
+                    mistakeCounterWrap: document.getElementById('mistake-counter-wrap'),
+                    difficultyLabel: document.getElementById('difficulty-label'),
+                    memoBtn: document.getElementById('btn-memo'),
+                    memoBadge: document.getElementById('memo-badge'),
+                    undoBtn: document.getElementById('btn-undo'),
+                    eraseBtn: document.getElementById('btn-erase'),
+                    hintBtn: document.getElementById('btn-hint'),
+                    pauseBtn: document.getElementById('pause-btn'),
+                    resumeBtn: document.getElementById('resume-btn'),
+                    pauseOverlay: document.getElementById('pause-overlay'),
+                    iconPause: document.getElementById('icon-pause'),
+                    iconPlay: document.getElementById('icon-play'),
+                    loadingOverlay: document.getElementById('loading-overlay'),
+                    winModal: document.getElementById('win-modal'),
+                    toast: document.getElementById('toast'),
+                    mistakeToggleBtn: document.getElementById('toggle-mistake-check'),
+                    mistakeDot: document.getElementById('mistake-dot'),
+                    autosaveIndicator: document.getElementById('autosave-indicator'),
+                    saveModal: document.getElementById('save-modal'),
+                    saveSlotsContainer: document.getElementById('save-slots-container'),
+                    openSaveModalBtn: document.getElementById('open-save-modal-btn'),
+                    closeSaveModalBtn: document.getElementById('close-save-modal-btn'),
+                    newGameBtn: document.getElementById('new-game-btn'),
+                    playAgainBtn: document.getElementById('play-again-btn'),
+                    themeToggle: document.getElementById('theme-toggle')
+                };
+
+                initTheme();
+                buildBoardDOM();
+                buildNumpadDOM();
+                updateMemoUI();
+                loadSettings();
+                updateMistakeToggleUI();
+                bindEvents();
+
+                const saved = loadAutoSave();
+                if (saved && deserializeGameState(saved)) {
+                    showToast('前回の続きから再開しました');
+                } else {
+                    startNewGame('medium');
+                }
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initApp);
+            } else {
+                initApp();
+            }
+        })();
+    </script>
+</body>
+</html>
